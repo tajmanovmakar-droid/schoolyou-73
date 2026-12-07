@@ -12,6 +12,7 @@ dependencies:
   http: ^1.2.0
   dynamic_color: ^1.7.0
   animations: ^2.0.11
+  shared_preferences: ^2.3.2
 
 flutter:
   uses-material-design: true
