@@ -33,7 +33,7 @@ class _LoginScreenState extends State<LoginScreen> {
       final data = await SgoApi.getForm();
       setState(() {
         _formData = data;
-        _cities = data['cities'] ?? [];
+        _cities = data['_places'] ?? [];
         _schools = data['schools'] ?? [];
         if (_cities.isNotEmpty) {
           _selectedCity = _cities.first;

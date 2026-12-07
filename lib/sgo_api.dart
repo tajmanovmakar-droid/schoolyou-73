@@ -14,9 +14,20 @@ class SgoApi {
 
   static Future<Map<String, dynamic>> getForm() async {
     final req = await _client().getUrl(Uri.parse('$host/webapi/prepareloginform'));
+    req.headers.add('User-Agent', 'Mozilla/5.0 (Linux; Android 14)');
     final res = await req.close().timeout(const Duration(seconds: 10));
     final body = await res.transform(utf8.decoder).join();
-    return json.decode(body);
+    final data = json.decode(body) as Map<String, dynamic>;
+
+    List<dynamic> places = [];
+    for (var key in ['cities', 'districts', 'provinces']) {
+      if (data[key] is List && (data[key] as List).isNotEmpty) {
+        places = data[key];
+        break;
+      }
+    }
+    data['_places'] = places;
+    return data;
   }
 
   static Future<String?> login({
@@ -57,7 +68,7 @@ class SgoApi {
       if (loginJson['at'] != null) {
         accessToken = loginJson['at'].toString();
         await _fetchStudentId();
-        return null; // Успех!
+        return null;
       }
       return loginJson['message']?.toString() ?? 'Неверный логин или пароль';
     } catch (e) {
