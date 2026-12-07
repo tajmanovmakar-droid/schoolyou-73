@@ -1,8 +1,7 @@
-import 'dart:convert';
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'sgo_api.dart';
 import 'home_screen.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -13,12 +12,13 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  final String _host = 'https://' + 'sgo.' + 'cit73.ru';
+  Map<String, dynamic> _formData = {};
   List<dynamic> _cities = [];
   List<dynamic> _schools = [];
   Map<String, dynamic>? _selectedCity;
   Map<String, dynamic>? _selectedSchool;
   bool _loading = true;
+  bool _submitting = false;
   final _loginCtrl = TextEditingController();
   final _passCtrl = TextEditingController();
 
@@ -30,43 +30,53 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Future<void> _loadRegion() async {
     try {
-      final client = HttpClient()..badCertificateCallback = (cert, host, port) => true;
-      final req = await client.getUrl(Uri.parse('$_host/webapi/prepareloginform'));
-      final res = await req.close().timeout(const Duration(seconds: 8));
-      final body = await res.transform(utf8.decoder).join();
-      final data = json.decode(body);
-      final cities = data['cities'] ?? [];
-      final schools = data['schools'] ?? [];
-      if (cities.isNotEmpty) {
-        setState(() {
-          _cities = cities;
-          _schools = schools;
+      final data = await SgoApi.getForm();
+      setState(() {
+        _formData = data;
+        _cities = data['cities'] ?? [];
+        _schools = data['schools'] ?? [];
+        if (_cities.isNotEmpty) {
           _selectedCity = _cities.first;
           final list = _schools.where((s) => s['cid'] == _selectedCity!['id']).toList();
           if (list.isNotEmpty) _selectedSchool = list.first;
-          _loading = false;
-        });
-        return;
-      }
-    } catch (_) {}
+        }
+        _loading = false;
+      });
+    } catch (_) {
+      setState(() => _loading = false);
+    }
+  }
 
-    setState(() {
-      _cities = [
-        {'id': 1, 'name': 'Мелекесский район'},
-        {'id': 2, 'name': 'Ульяновск, г.'},
-        {'id': 3, 'name': 'Димитровград, г.'},
-      ];
-      _schools = [
-        {'id': 101, 'cid': 1, 'name': 'МОУ «Новоселковская СШ» (п. Новосёлки)'},
-        {'id': 102, 'cid': 1, 'name': 'МОУ «Новомайнская СШ»'},
-        {'id': 103, 'cid': 1, 'name': 'МОУ «Мулловская СШ»'},
-        {'id': 201, 'cid': 2, 'name': 'МБОУ «Губернаторский лицей № 100»'},
-        {'id': 301, 'cid': 3, 'name': 'МБОУ «Многопрофильный лицей г. Димитровграда»'},
-      ];
-      _selectedCity = _cities.first;
-      _selectedSchool = _schools.first;
-      _loading = false;
-    });
+  Future<void> _handleLogin() async {
+    if (_selectedCity == null || _selectedSchool == null || _loginCtrl.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Заполните все поля')));
+      return;
+    }
+    setState(() => _submitting = true);
+    HapticFeedback.mediumImpact();
+
+    final error = await SgoApi.login(
+      cid: _formData['cid'] ?? 2,
+      sid: _formData['sid'] ?? 73,
+      pid: _formData['pid'] ?? -1,
+      cn: _selectedCity!['id'],
+      sft: _formData['sft'] ?? 2,
+      scid: _selectedSchool!['id'],
+      username: _loginCtrl.text.trim(),
+      password: _passCtrl.text,
+    );
+
+    setState(() => _submitting = false);
+    if (!mounted) return;
+
+    if (error == null) {
+      Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const PinScreen(isSetup: true)));
+    } else {
+      HapticFeedback.heavyImpact();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(backgroundColor: Theme.of(context).colorScheme.error, content: Text(error)),
+      );
+    }
   }
 
   void _openPicker({required String title, required List<dynamic> items, required Function(dynamic) onSelect, bool isCity = false}) {
@@ -154,7 +164,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                     const SizedBox(height: 18),
                     const Text('SchoolYou 73', style: TextStyle(fontSize: 30, fontWeight: FontWeight.bold)),
-                    Text('Ульяновская область • Вход в систему', style: TextStyle(color: cs.onSurfaceVariant)),
+                    Text('Ульяновская область • Реальный вход', style: TextStyle(color: cs.onSurfaceVariant)),
                     const SizedBox(height: 24),
                     _pickerTile(
                       cs: cs,
@@ -208,20 +218,15 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                     ),
                     const SizedBox(height: 24),
-                    FilledButton.icon(
+                    FilledButton(
                       style: FilledButton.styleFrom(
                         minimumSize: const Size(double.infinity, 58),
                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
                       ),
-                      onPressed: () {
-                        HapticFeedback.mediumImpact();
-                        Navigator.pushReplacement(
-                          context,
-                          MaterialPageRoute(builder: (_) => const PinScreen(isSetup: true)),
-                        );
-                      },
-                      icon: const Icon(Icons.arrow_forward_rounded),
-                      label: const Text('Продолжить', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                      onPressed: _submitting ? null : _handleLogin,
+                      child: _submitting
+                          ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2.5))
+                          : const Text('Войти в дневник', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
                     ),
                   ],
                 ),
