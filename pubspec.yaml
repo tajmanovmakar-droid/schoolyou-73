@@ -1,0 +1,17 @@
+name: schoolyou73
+description: MD3 Electronic Diary for 73 region
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.2.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  http: ^1.2.0
+  dynamic_color: ^1.7.0
+  animations: ^2.0.11
+
+flutter:
+  uses-material-design: true
