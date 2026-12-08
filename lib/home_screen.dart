@@ -1,3 +1,4 @@
+import 'settings_sheet.dart';
 import 'calendar_screen.dart';
 import 'lesson_detail_screen.dart';
 import 'dart:async';
@@ -57,6 +58,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     if (!mounted) return;
     setState(() {
       _doneHw = doneList.toSet();
+      _godMode = prefs.getBool('pref_god_mode') ?? false;
       _notes = Map<String, String>.from(json.decode(notesRaw));
       if (payload != null) {
         _studentName = payload.studentName;
@@ -209,110 +211,22 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   void _openSettings() {
     HapticFeedback.lightImpact();
     _gearCtrl.forward(from: 0.0);
-    final colors = [
-      const Color(0xFF3B5BA9),
-      const Color(0xFF2D6A4F),
-      const Color(0xFF9C4138),
-      const Color(0xFF6B4FA8),
-    ];
     showModalBottomSheet(
       context: context,
+      isScrollControlled: true,
       showDragHandle: true,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModalState) => Padding(
-          padding: const EdgeInsets.fromLTRB(24, 8, 24, 32),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Профиль: $_studentName', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-              const SizedBox(height: 14),
-              const Text('Цветовая палитра (волна от нажатия):', style: TextStyle(fontSize: 13)),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  for (var c in colors)
-                    GestureDetector(
-                      onTapDown: (d) {
-                        HapticFeedback.selectionClick();
-                        themeCtrl.setSeed(c, d.globalPosition);
-                      },
-                      child: Container(
-                        margin: const EdgeInsets.only(right: 14),
-                        width: 44,
-                        height: 44,
-                        decoration: BoxDecoration(color: c, shape: BoxShape.circle),
-                      ),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Режим отличника (5.00)', style: TextStyle(fontWeight: FontWeight.w600)),
-                subtitle: const Text('Превращает все оценки на экране в пятёрки'),
-                value: _godMode,
-                onChanged: (v) {
-                  HapticFeedback.mediumImpact();
-                  setState(() => _godMode = v);
-                  setModalState(() {});
-                },
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Expanded(
-                    child: FilledButton.tonalIcon(
-                      style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
-                      onPressed: () {
-                        Navigator.pop(ctx);
-                        _openBellsSheet();
-                      },
-                      icon: const Icon(Icons.notifications_active_rounded, size: 18),
-                      label: const Text('Звонки'),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: FilledButton.tonalIcon(
-                      style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
-                      onPressed: () {
-                        HapticFeedback.mediumImpact();
-                        Navigator.pop(ctx);
-                        setState(() {
-                          _tab = 0;
-                          _demoMorphSeconds = 15;
-                        });
-                      },
-                      icon: const Icon(Icons.timer_rounded, size: 18),
-                      label: const Text('Морфинг 15с'),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              ListTile(
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-                tileColor: Theme.of(context).colorScheme.errorContainer,
-                leading: Icon(Icons.logout_rounded, color: Theme.of(context).colorScheme.onErrorContainer),
-                title: Text(
-                  'Выйти из аккаунта',
-                  style: TextStyle(color: Theme.of(context).colorScheme.onErrorContainer, fontWeight: FontWeight.w600),
-                ),
-                onTap: () async {
-                  final prefs = await SharedPreferences.getInstance();
-                  await prefs.remove('user_pin');
-                  await prefs.remove('diary_json');
-                  SgoApi.rawDiaryJson = '';
-                  if (!mounted) return;
-                  Navigator.pop(ctx);
-                  Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const LoginScreen()));
-                },
-              ),
-            ],
-          ),
-        ),
+      builder: (_) => SettingsSheet(
+        studentName: _studentName,
+        grades: _subjectGrades,
+        doneHwCount: _doneHw.length,
+        godMode: _godMode,
+        onGodModeChanged: (v) => setState(() => _godMode = v),
+        onOpenBells: _openBellsSheet,
+        onStartMorphDemo: () => setState(() {
+          _tab = 0;
+          _demoMorphSeconds = 15;
+        }),
       ),
     );
   }
@@ -724,40 +638,163 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     );
   }
 
-  Widget _buildSubjectsGrades(ColorScheme cs) {
-    if (_subjectGrades.isEmpty) return const Center(child: Text('Оценки по предметам пока не загружены'));
-    return ListView.builder(
-      padding: const EdgeInsets.fromLTRB(18, 12, 18, 96),
-      itemCount: _subjectGrades.length,
-      itemBuilder: (_, idx) {
-        final item = _subjectGrades[idx];
-        final shown = _godMode ? List<int>.filled(item.marks.isEmpty ? 3 : item.marks.length, 5) : item.marks;
-        final avg = _godMode ? '5.00' : (item.items.isEmpty ? '—' : item.average.toStringAsFixed(2));
-        return Container(
-          margin: const EdgeInsets.only(bottom: 10),
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-          decoration: BoxDecoration(color: cs.surfaceContainerLow, borderRadius: BorderRadius.circular(22)),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+  void _openWhatIf(SubjectGrades item) {
+    HapticFeedback.lightImpact();
+    final initList = _godMode
+        ? List<WeightedMark>.filled(item.items.isEmpty ? 3 : item.items.length, WeightedMark(value: 5, weight: 10, date: ''))
+        : item.items;
+    List<WeightedMark> temp = List<WeightedMark>.of(initList);
+    final gradesList = List<int>.of([5, 4, 3]);
+    showModalBottomSheet(
+      context: context,
+      showDragHandle: true,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModal) {
+          final cs = Theme.of(ctx).colorScheme;
+          final subj = SubjectGrades(subject: item.subject, items: temp);
+          final avgStr = temp.isEmpty ? '—' : subj.average.toStringAsFixed(2);
+          final need5 = subj.fivesNeededFor(4.5);
+          final need4 = subj.fivesNeededFor(3.5);
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(24, 6, 24, 32),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(item.subject, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800), textAlign: TextAlign.center),
+                const SizedBox(height: 6),
+                Text('Средний балл 2-го триместра: $avgStr', style: TextStyle(fontSize: 16, color: cs.primary, fontWeight: FontWeight.bold)),
+                if (need5 > 0)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text('До пятёрки (4.50) нужно пятёрок (×10): $need5', style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant)),
+                  ),
+                if (need4 > 0)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text('До четвёрки (3.50) нужно пятёрок (×10): $need4', style: TextStyle(fontSize: 13, color: cs.error)),
+                  ),
+                const SizedBox(height: 14),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  alignment: WrapAlignment.center,
+                  children: temp.isEmpty
+                      ? [const Text('Оценок пока нет')]
+                      : temp.map((m) => Chip(label: Text('${m.value} (×${m.weight})', style: const TextStyle(fontWeight: FontWeight.bold)))).toList(),
+                ),
+                const SizedBox(height: 18),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Text(item.subject, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                    const SizedBox(height: 4),
-                    Text(shown.isEmpty ? 'Оценок пока нет' : 'Оценки: ${item.items.map((m) => "${m.value}(×${m.weight})").join(", ")}', style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant)),
+                    for (final g in gradesList)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 5),
+                        child: FilledButton(
+                          onPressed: () {
+                            HapticFeedback.selectionClick();
+                            setModal(() => temp.add(WeightedMark(value: g, weight: 10, date: '')));
+                          },
+                          child: Text('+$g'),
+                        ),
+                      ),
+                    OutlinedButton(
+                      onPressed: () => setModal(() => temp = List<WeightedMark>.of(initList)),
+                      child: const Text('Сброс'),
+                    ),
                   ],
                 ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildSubjectsGrades(ColorScheme cs) {
+    if (_subjectGrades.isEmpty) return const Center(child: Text('Оценки по предметам пока не загружены'));
+    final graded = _subjectGrades.where((g) => g.items.isNotEmpty).toList();
+    final overall = _godMode
+        ? '5.00'
+        : (graded.isEmpty ? '—' : (graded.map((g) => g.average).reduce((a, b) => a + b) / graded.length).toStringAsFixed(2));
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(18, 10, 18, 96),
+      children: [
+        Container(
+          margin: const EdgeInsets.only(bottom: 14),
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(color: cs.primaryContainer, borderRadius: BorderRadius.circular(24)),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Средний балл за 2-й триместр', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: cs.onPrimaryContainer)),
+                  Text('Нажми на предмет для расчёта «Что если?»', style: TextStyle(fontSize: 11.5, color: cs.onPrimaryContainer.withOpacity(0.8))),
+                ],
               ),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                decoration: BoxDecoration(color: cs.primaryContainer, borderRadius: BorderRadius.circular(16)),
-                child: Text(avg, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                decoration: BoxDecoration(color: cs.primary, borderRadius: BorderRadius.circular(16)),
+                child: Text(overall, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: cs.onPrimary)),
               ),
             ],
           ),
-        );
-      },
+        ),
+        for (int idx = 0; idx < _subjectGrades.length; idx++)
+          Builder(builder: (_) {
+            final item = _subjectGrades[idx];
+            final shown = _godMode
+                ? List<WeightedMark>.filled(item.items.isEmpty ? 3 : item.items.length, WeightedMark(value: 5, weight: 10, date: ''))
+                : item.items;
+            final avgVal = _godMode ? 5.0 : item.average;
+            final avgStr = shown.isEmpty ? '—' : avgVal.toStringAsFixed(2);
+            final badgeBg = shown.isEmpty
+                ? cs.surfaceContainerHighest
+                : (avgVal >= 4.5 ? cs.primaryContainer : (avgVal >= 3.5 ? cs.secondaryContainer : cs.errorContainer));
+
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: InkWell(
+                onTap: () => _openWhatIf(item),
+                onLongPress: () {
+                  HapticFeedback.heavyImpact();
+                  setState(() => _godMode = !_godMode);
+                },
+                borderRadius: BorderRadius.circular(22),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+                  decoration: BoxDecoration(color: cs.surfaceContainerLow, borderRadius: BorderRadius.circular(22)),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(item.subject, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                            const SizedBox(height: 4),
+                            Text(
+                              shown.isEmpty ? 'Оценок пока нет' : 'Оценки: ${shown.map((m) => "${m.value}(×${m.weight})").join(", ")}',
+                              style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                        decoration: BoxDecoration(color: badgeBg, borderRadius: BorderRadius.circular(16)),
+                        child: Text(avgStr, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          }),
+      ],
     );
   }
 }

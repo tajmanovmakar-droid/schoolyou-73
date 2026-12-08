@@ -1,126 +1,158 @@
-import 'pin_screen.dart';
 import 'dart:math';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
-import 'package:dynamic_color/dynamic_color.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'auth_screens.dart';
+import 'pin_screen.dart';
 import 'home_screen.dart';
 
-void main() async {
-  WidgetsFlutterBinding.ensureInitialized();
-  final prefs = await SharedPreferences.getInstance();
-  final hasPin = prefs.getString('user_pin') != null;
-  runApp(SchoolYouApp(hasPin: hasPin));
-}
-
 class ThemeController extends ChangeNotifier {
-  ThemeMode mode = ThemeMode.light;
+  ThemeMode mode = ThemeMode.dark;
   Color seed = const Color(0xFF3B5BA9);
-  Offset tapOffset = Offset.zero;
+  Offset waveOrigin = Offset.zero;
+  int waveTick = 0;
 
-  void toggleTheme(Offset offset) {
-    tapOffset = offset;
-    mode = mode == ThemeMode.light ? ThemeMode.dark : ThemeMode.light;
+  Future<void> loadSaved() async {
+    final prefs = await SharedPreferences.getInstance();
+    final isDark = prefs.getBool('pref_dark_mode') ?? true;
+    final seedVal = prefs.getInt('pref_seed_color') ?? 0xFF3B5BA9;
+    mode = isDark ? ThemeMode.dark : ThemeMode.light;
+    seed = Color(seedVal);
     notifyListeners();
   }
 
-  void setSeed(Color color, Offset offset) {
-    tapOffset = offset;
-    seed = color;
+  Future<void> toggleTheme(Offset origin) async {
+    waveOrigin = origin;
+    waveTick++;
+    mode = mode == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark;
     notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('pref_dark_mode', mode == ThemeMode.dark);
+  }
+
+  Future<void> setSeed(Color c, Offset origin) async {
+    waveOrigin = origin;
+    waveTick++;
+    seed = c;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt('pref_seed_color', c.value);
   }
 }
 
 final themeCtrl = ThemeController();
 
-class SchoolYouApp extends StatelessWidget {
-  final bool hasPin;
-  const SchoolYouApp({super.key, required this.hasPin});
+void main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await themeCtrl.loadSaved();
+  final prefs = await SharedPreferences.getInstance();
+  final hasPin = prefs.getString('user_pin') != null;
+  final hasDiary = (prefs.getString('diary_json') ?? '').isNotEmpty;
+  runApp(YouSchoolApp(hasSession: hasPin && hasDiary));
+}
+
+class YouSchoolApp extends StatelessWidget {
+  final bool hasSession;
+  const YouSchoolApp({super.key, required this.hasSession});
 
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: themeCtrl,
       builder: (context, _) {
-        return DynamicColorBuilder(
-          builder: (lightDynamic, darkDynamic) {
-            final light = ColorScheme.fromSeed(seedColor: themeCtrl.seed, brightness: Brightness.light);
-            final dark = ColorScheme.fromSeed(seedColor: themeCtrl.seed, brightness: Brightness.dark);
-
-            return MaterialApp(
-              title: 'SchoolYou 73',
-              debugShowCheckedModeBanner: false,
-              theme: ThemeData(useMaterial3: true, colorScheme: light),
-              darkTheme: ThemeData(useMaterial3: true, colorScheme: dark),
-              themeMode: themeCtrl.mode,
-              home: CircularRevealWrapper(
-                child: hasPin ? const PinScreen(isSetup: false) : const LoginScreen(),
-              ),
-            );
-          },
+        return MaterialApp(
+          title: 'YouSchool73',
+          debugShowCheckedModeBanner: false,
+          themeMode: themeCtrl.mode,
+          theme: ThemeData(
+            useMaterial3: true,
+            colorScheme: ColorScheme.fromSeed(seedColor: themeCtrl.seed, brightness: Brightness.light),
+          ),
+          darkTheme: ThemeData(
+            useMaterial3: true,
+            colorScheme: ColorScheme.fromSeed(seedColor: themeCtrl.seed, brightness: Brightness.dark),
+          ),
+          builder: (context, child) => _WaveOverlay(child: child!),
+          home: hasSession ? const PinScreen(isSetup: false) : const LoginScreen(),
         );
       },
     );
   }
 }
 
-class CircularRevealWrapper extends StatefulWidget {
+class _WaveOverlay extends StatefulWidget {
   final Widget child;
-  const CircularRevealWrapper({super.key, required this.child});
-
+  const _WaveOverlay({required this.child});
   @override
-  State<CircularRevealWrapper> createState() => _CircularRevealWrapperState();
+  State<_WaveOverlay> createState() => _WaveOverlayState();
 }
 
-class _CircularRevealWrapperState extends State<CircularRevealWrapper> with SingleTickerProviderStateMixin {
+class _WaveOverlayState extends State<_WaveOverlay> with SingleTickerProviderStateMixin {
   late AnimationController _ctrl;
+  int _lastTick = 0;
 
   @override
   void initState() {
     super.initState();
-    _ctrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 550))..value = 1.0;
-    themeCtrl.addListener(_animate);
+    _ctrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 620));
+    themeCtrl.addListener(_onTheme);
   }
 
-  void _animate() {
-    _ctrl.forward(from: 0.0);
+  void _onTheme() {
+    if (themeCtrl.waveTick != _lastTick) {
+      _lastTick = themeCtrl.waveTick;
+      _ctrl.forward(from: 0.0);
+    }
   }
 
   @override
   void dispose() {
-    themeCtrl.removeListener(_animate);
+    themeCtrl.removeListener(_onTheme);
     _ctrl.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _ctrl,
-      builder: (context, child) {
-        return ClipPath(
-          clipper: _CircleClipper(_ctrl.value, themeCtrl.tapOffset),
-          child: child,
-        );
-      },
-      child: widget.child,
+    return Stack(
+      children: [
+        widget.child,
+        IgnorePointer(
+          child: AnimatedBuilder(
+            animation: _ctrl,
+            builder: (context, _) {
+              if (!_ctrl.isAnimating) return const SizedBox.shrink();
+              return CustomPaint(
+                size: MediaQuery.of(context).size,
+                painter: _RippleWavePainter(
+                  progress: Curves.easeOutCubic.transform(_ctrl.value),
+                  origin: themeCtrl.waveOrigin,
+                  color: Theme.of(context).colorScheme.primaryContainer,
+                ),
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 }
 
-class _CircleClipper extends CustomClipper<Path> {
+class _RippleWavePainter extends CustomPainter {
   final double progress;
-  final Offset center;
-  _CircleClipper(this.progress, this.center);
+  final Offset origin;
+  final Color color;
+  _RippleWavePainter({required this.progress, required this.origin, required this.color});
 
   @override
-  Path getClip(Size size) {
-    if (progress >= 1.0) return Path()..addRect(Offset.zero & size);
+  void paint(Canvas canvas, Size size) {
     final maxR = sqrt(size.width * size.width + size.height * size.height);
-    return Path()..addOval(Rect.fromCircle(center: center, radius: maxR * progress));
+    final center = origin == Offset.zero ? Offset(size.width / 2, size.height / 2) : origin;
+    final paint = Paint()
+      ..color = color.withOpacity((1.0 - progress) * 0.42)
+      ..style = PaintingStyle.fill;
+    canvas.drawCircle(center, maxR * progress, paint);
   }
 
   @override
-  bool shouldReclip(_CircleClipper old) => old.progress != progress;
+  bool shouldRepaint(_RippleWavePainter old) => old.progress != progress;
 }
