@@ -186,3 +186,143 @@ class SgoApi {
     }
   }
 }
+
+class SgoApi {
+  static String rawDiaryJson = '';
+  static String studentNameCache = 'Ученик';
+
+  static Future<void> saveSessionData(String name, String bigJson) async {
+    studentNameCache = name;
+    rawDiaryJson = bigJson;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('student_name', name);
+    await prefs.setString('diary_json', bigJson);
+  }
+
+  static String _typeLabel(int? typeId, String rawName) {
+    final low = rawName.toLowerCase();
+    if (low.contains('не готов')) return 'не готов';
+    switch (typeId) {
+      case 1: return 'работа на уроке';
+      case 2: return 'контрольная работа';
+      case 3: return 'домашнее задание';
+      case 4: return 'самостоятельная работа';
+      default: return 'ответ на уроке';
+    }
+  }
+
+  static Future<DiaryPayload?> parseSavedDiary() async {
+    try {
+      if (rawDiaryJson.isEmpty) {
+        final prefs = await SharedPreferences.getInstance();
+        rawDiaryJson = prefs.getString('diary_json') ?? '';
+        studentNameCache = prefs.getString('student_name') ?? 'Ученик';
+      }
+      if (rawDiaryJson.isEmpty) return null;
+
+      final dJson = json.decode(rawDiaryJson) as Map<String, dynamic>;
+      const dayNames = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+      const monthNames = ['', 'янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
+
+      final now = DateTime.now();
+      final todayStr = '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+
+      List<DaySchedule> days = [];
+      Map<String, List<int>> marksBySubject = {};
+      int foundTodayIdx = 0;
+
+      final weekDays = dJson['weekDays'] as List? ?? [];
+      for (int idx = 0; idx < weekDays.length; idx++) {
+        final day = weekDays[idx];
+        final dateStr = (day['date'] ?? '').toString();
+        if (dateStr.startsWith(todayStr)) foundTodayIdx = days.length;
+
+        final lessons = day['lessons'] as List? ?? [];
+        List<LessonItem> rawItems = [];
+
+        for (var l in lessons) {
+          final subj = l['subjectName']?.toString() ?? 'Предмет';
+          marksBySubject.putIfAbsent(subj, () => []);
+          final assigns = l['assignments'] as List? ?? [];
+          List<String> hwParts = [];
+          String topicStr = l['topic']?.toString() ?? '';
+          String teacherStr = l['teacher']?['name']?.toString() ?? '';
+          MarkDetail? foundMark;
+
+          for (var a in assigns) {
+            final name = a['assignmentName']?.toString() ?? '';
+            final typeId = a['typeId'] as int?;
+            if (typeId == 3) {
+              if (name.isNotEmpty) hwParts.add(name);
+            } else if (name.isNotEmpty && topicStr.isEmpty) {
+              topicStr = name;
+            } else if (name.isNotEmpty) {
+              hwParts.add(name);
+            }
+
+            final m = a['mark']?['mark'];
+            if (m != null) {
+              final mStr = m.toString();
+              final reason = a['mark']?['comment']?.toString() ?? _typeLabel(typeId, name);
+              foundMark = MarkDetail(value: mStr, reason: reason.isEmpty ? _typeLabel(typeId, name) : reason);
+              final parsed = int.tryParse(mStr);
+              if (parsed != null && parsed >= 2 && parsed <= 5) {
+                marksBySubject[subj]!.add(parsed);
+              }
+            }
+          }
+
+          final st = l['startTime']?.toString() ?? '';
+          final et = l['endTime']?.toString() ?? '';
+
+          rawItems.add(LessonItem(
+            num: l['number'] ?? (rawItems.length + 1),
+            subject: subj,
+            time: '$st – $et',
+            startTime: st,
+            endTime: et,
+            room: l['room']?.toString() ?? '',
+            teacher: teacherStr,
+            topic: topicStr,
+            homework: hwParts.isEmpty ? 'Домашнее задание не указано' : hwParts.join('\n'),
+            markDetail: foundMark,
+          ));
+        }
+
+        List<LessonItem> withWindows = [];
+        for (int i = 0; i < rawItems.length; i++) {
+          if (i > 0 && rawItems[i].num - rawItems[i - 1].num > 1) {
+            withWindows.add(LessonItem(
+              num: rawItems[i - 1].num + 1,
+              subject: 'Окошко • Свободный урок',
+              time: '${rawItems[i - 1].endTime} – ${rawItems[i].startTime}',
+              startTime: rawItems[i - 1].endTime,
+              endTime: rawItems[i].startTime,
+              homework: 'Можно отдохнуть или повторить ДЗ',
+              isWindow: true,
+            ));
+          }
+          withWindows.add(rawItems[i]);
+        }
+
+        final dt = DateTime.tryParse(dateStr);
+        final label = dt != null ? '${dayNames[dt.weekday - 1]}, ${dt.day} ${monthNames[dt.month]}' : 'День ${idx + 1}';
+        days.add(DaySchedule(label: label, dateIso: dateStr, lessons: withWindows));
+      }
+
+      final subjectList = marksBySubject.entries
+          .map((e) => SubjectGrades(subject: e.key, marks: e.value))
+          .toList()
+        ..sort((a, b) => a.subject.compareTo(b.subject));
+
+      return DiaryPayload(
+        studentName: studentNameCache,
+        days: days,
+        todayIndex: foundTodayIdx,
+        subjectGrades: subjectList,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+}
