@@ -252,7 +252,7 @@ class _EsiaWebViewScreenState extends State<EsiaWebViewScreen> {
               }
             }
             uniqueDays.sort((a, b) => a.date.localeCompare(b.date));
-            const payload = uniqueDays.length > 0 ? JSON.stringify({ weekDays: uniqueDays }) : fallbackText;
+            let totals = ''; try { const tr = await fetch('/webapi/reports/studenttotal?studentId=' + stId, { credentials: 'include', headers: hdrs }); if (tr.ok) totals = await tr.text(); } catch(e) {} const payload = JSON.stringify({ weekDays: uniqueDays.length > 0 ? uniqueDays : (JSON.parse(fallbackText).weekDays || []), totals: totals });
             YouSchoolBridge.postMessage(JSON.stringify({ type: 'full', body: payload }));
           } catch (e) {
             YouSchoolBridge.postMessage(JSON.stringify({ type: 'full', body: fallbackText }));
