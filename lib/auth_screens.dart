@@ -1,3 +1,4 @@
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:webview_flutter/webview_flutter.dart';
@@ -113,6 +114,8 @@ class _EsiaWebViewScreenState extends State<EsiaWebViewScreen> {
               if (cookieStr.isNotEmpty) {
                 _completed = true;
                 SgoApi.webCookies = cookieStr;
+                final prefs = await SharedPreferences.getInstance();
+                await prefs.setString('sgo_cookies', cookieStr);
                 if (!mounted) return;
                 HapticFeedback.mediumImpact();
                 Navigator.pushAndRemoveUntil(

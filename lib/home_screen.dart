@@ -4,6 +4,7 @@ import 'package:animations/animations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'main.dart';
 import 'auth_screens.dart';
+import 'sgo_api.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -15,12 +16,29 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateMixin {
   int _tab = 0;
   late AnimationController _gearCtrl;
+  bool _loadingDiary = true;
+  String _studentName = 'Ученик';
+  List<LessonItem> _lessons = [];
   List<int> _grades = List<int>.of([5, 4, 4]);
 
   @override
   void initState() {
     super.initState();
     _gearCtrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 450));
+    _loadRealData();
+  }
+
+  Future<void> _loadRealData() async {
+    final payload = await SgoApi.fetchRealDiary();
+    if (!mounted) return;
+    setState(() {
+      if (payload != null) {
+        _studentName = payload.studentName;
+        _lessons = payload.todayLessons;
+        _grades = List<int>.of(payload.allMarks);
+      }
+      _loadingDiary = false;
+    });
   }
 
   @override
@@ -48,7 +66,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('Настройки Material You', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+            Text('Профиль: $_studentName', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
             const SizedBox(height: 16),
             const Text('Цветовая палитра (волна от нажатия):', style: TextStyle(fontSize: 13)),
             const SizedBox(height: 12),
@@ -75,12 +93,14 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
               tileColor: Theme.of(context).colorScheme.errorContainer,
               leading: Icon(Icons.logout_rounded, color: Theme.of(context).colorScheme.onErrorContainer),
               title: Text(
-                'Сбросить пин-код и выйти',
+                'Выйти из аккаунта',
                 style: TextStyle(color: Theme.of(context).colorScheme.onErrorContainer, fontWeight: FontWeight.w600),
               ),
               onTap: () async {
                 final prefs = await SharedPreferences.getInstance();
                 await prefs.remove('user_pin');
+                await prefs.remove('sgo_cookies');
+                SgoApi.webCookies = '';
                 if (!mounted) return;
                 Navigator.pop(ctx);
                 Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const LoginScreen()));
@@ -99,8 +119,21 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('SchoolYou 73', style: TextStyle(fontWeight: FontWeight.bold)),
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('YouSchool', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 20)),
+            Text(_studentName, style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
+          ],
+        ),
         actions: [
+          IconButton(
+            onPressed: () {
+              setState(() => _loadingDiary = true);
+              _loadRealData();
+            },
+            icon: const Icon(Icons.refresh_rounded),
+          ),
           GestureDetector(
             onTapDown: (details) {
               HapticFeedback.lightImpact();
@@ -131,14 +164,15 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
               child: const Icon(Icons.settings_rounded),
             ),
           ),
-          const SizedBox(width: 6),
         ],
       ),
-      body: PageTransitionSwitcher(
-        duration: const Duration(milliseconds: 350),
-        transitionBuilder: (child, anim, sec) => FadeThroughTransition(animation: anim, secondaryAnimation: sec, child: child),
-        child: _tab == 0 ? _buildToday(cs) : _buildCalculator(cs),
-      ),
+      body: _loadingDiary
+          ? const Center(child: CircularProgressIndicator())
+          : PageTransitionSwitcher(
+              duration: const Duration(milliseconds: 350),
+              transitionBuilder: (child, anim, sec) => FadeThroughTransition(animation: anim, secondaryAnimation: sec, child: child),
+              child: _tab == 0 ? _buildToday(cs) : _buildCalculator(cs),
+            ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab,
         onDestinationSelected: (i) {
@@ -154,12 +188,20 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
   }
 
   Widget _buildToday(ColorScheme cs) {
-    final lessons = [
-      ('Алгебра', '09:30 – 10:15 • Каб. 304', 'Логарифмические уравнения. № 314–318 письменно.', '5'),
-      ('Физика', '10:30 – 11:15 • Каб. 212', 'Параграф 18, задачи № 142–145 в рабочей тетради.', '5'),
-      ('Информатика', '11:30 – 12:15 • Каб. 401', 'Написать сортировку списка на Python.', '4'),
-    ];
+    if (_lessons.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Text(
+            'Расписание на сегодня пока пустое или сессия истекла.\nНажми обновить сверху или перезайди через настройки.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: cs.onSurfaceVariant, fontSize: 16),
+          ),
+        ),
+      );
+    }
 
+    final first = _lessons.first;
     return ListView(
       padding: const EdgeInsets.all(18),
       children: [
@@ -169,16 +211,17 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Сейчас идет • Осталось 14 мин', style: TextStyle(color: cs.onPrimaryContainer, fontWeight: FontWeight.w600)),
+              Text('Ближайший урок • ${first.time} ${first.room.isNotEmpty ? "• Каб. ${first.room}" : ""}',
+                  style: TextStyle(color: cs.onPrimaryContainer, fontWeight: FontWeight.w600)),
               const SizedBox(height: 6),
-              Text('Алгебра', style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold, color: cs.onPrimaryContainer)),
-              const SizedBox(height: 14),
-              LinearProgressIndicator(value: 0.68, borderRadius: BorderRadius.circular(8)),
+              Text(first.subject, style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold, color: cs.onPrimaryContainer)),
+              const SizedBox(height: 10),
+              Text(first.homework, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: cs.onPrimaryContainer)),
             ],
           ),
         ),
         const SizedBox(height: 18),
-        for (int i = 0; i < lessons.length; i++)
+        for (int i = 0; i < _lessons.length; i++)
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
             child: OpenContainer(
@@ -189,19 +232,20 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
               closedElevation: 0,
               closedShape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
               openBuilder: (_, __) => Scaffold(
-                appBar: AppBar(title: Text(lessons[i].$1)),
+                appBar: AppBar(title: Text(_lessons[i].subject)),
                 body: Padding(
                   padding: const EdgeInsets.all(24),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(lessons[i].$2, style: TextStyle(color: cs.primary, fontWeight: FontWeight.w600)),
+                      Text('${_lessons[i].time} • Каб. ${_lessons[i].room}',
+                          style: TextStyle(color: cs.primary, fontWeight: FontWeight.w600)),
                       const SizedBox(height: 16),
                       Container(
                         width: double.infinity,
                         padding: const EdgeInsets.all(20),
                         decoration: BoxDecoration(color: cs.surfaceContainerLow, borderRadius: BorderRadius.circular(24)),
-                        child: Text(lessons[i].$3, style: const TextStyle(fontSize: 18, height: 1.5)),
+                        child: Text(_lessons[i].homework, style: const TextStyle(fontSize: 18, height: 1.5)),
                       ),
                     ],
                   ),
@@ -209,14 +253,16 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
               ),
               closedBuilder: (_, open) => ListTile(
                 contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
-                leading: CircleAvatar(backgroundColor: cs.secondaryContainer, child: Text('${i + 2}')),
-                title: Text(lessons[i].$1, style: const TextStyle(fontWeight: FontWeight.bold)),
-                subtitle: Text(lessons[i].$3, maxLines: 1, overflow: TextOverflow.ellipsis),
-                trailing: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                  decoration: BoxDecoration(color: cs.tertiaryContainer, borderRadius: BorderRadius.circular(14)),
-                  child: Text(lessons[i].$4, style: TextStyle(fontWeight: FontWeight.bold, color: cs.onTertiaryContainer)),
-                ),
+                leading: CircleAvatar(backgroundColor: cs.secondaryContainer, child: Text('${_lessons[i].num}')),
+                title: Text(_lessons[i].subject, style: const TextStyle(fontWeight: FontWeight.bold)),
+                subtitle: Text(_lessons[i].homework, maxLines: 1, overflow: TextOverflow.ellipsis),
+                trailing: _lessons[i].mark.isNotEmpty
+                    ? Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                        decoration: BoxDecoration(color: cs.tertiaryContainer, borderRadius: BorderRadius.circular(14)),
+                        child: Text(_lessons[i].mark, style: TextStyle(fontWeight: FontWeight.bold, color: cs.onTertiaryContainer)),
+                      )
+                    : const Icon(Icons.chevron_right_rounded),
                 onTap: () {
                   HapticFeedback.lightImpact();
                   open();
@@ -229,7 +275,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
   }
 
   Widget _buildCalculator(ColorScheme cs) {
-    final avg = (_grades.reduce((a, b) => a + b) / _grades.length).toStringAsFixed(2);
+    final avg = _grades.isEmpty ? '0.00' : (_grades.reduce((a, b) => a + b) / _grades.length).toStringAsFixed(2);
     final options = List<int>.of([5, 4, 3]);
     return Padding(
       padding: const EdgeInsets.all(20),
@@ -241,7 +287,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
             decoration: BoxDecoration(color: cs.primaryContainer, borderRadius: BorderRadius.circular(28)),
             child: Column(
               children: [
-                Text('Средний балл • Алгебра', style: TextStyle(color: cs.onPrimaryContainer)),
+                Text('Средний балл за неделю', style: TextStyle(color: cs.onPrimaryContainer)),
                 Text(avg, style: TextStyle(fontSize: 48, fontWeight: FontWeight.bold, color: cs.onPrimaryContainer)),
                 Wrap(
                   spacing: 8,
@@ -263,7 +309,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                   child: Text('+$g'),
                 ),
               OutlinedButton(
-                onPressed: () => setState(() => _grades = List<int>.of([5, 4, 4])),
+                onPressed: _loadRealData,
                 child: const Text('Сброс'),
               ),
             ],
