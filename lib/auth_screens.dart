@@ -95,7 +95,7 @@ class _LoginScreenState extends State<LoginScreen> {
       _loadingSchools = true;
     });
     final schools = await SgoApi.getFormItems(
-      lastName: 'cn',
+      lastName: 'sft',
       cid: _cid,
       sid: _sid,
       pid: _selectedProvince?['id'] ?? 358,
