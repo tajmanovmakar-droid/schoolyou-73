@@ -439,7 +439,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
           : PageTransitionSwitcher(
               duration: const Duration(milliseconds: 350),
               transitionBuilder: (child, anim, sec) => FadeThroughTransition(animation: anim, secondaryAnimation: sec, child: child),
-              child: _tab == 0 ? _buildToday(cs) : (_tab == 1 ? CalendarScreen(loadedDays: _days) : _buildSubjectsGrades(cs)),
+              child: _tab == 0 ? _buildToday(cs) : (_tab == 1 ? CalendarScreen(loadedDays: _days, onSelectDayIndex: (idx) { setState(() { _tab = 0; _selectedDayIdx = idx; _animEpoch++; }); _jumpToDay(idx); }) : _buildSubjectsGrades(cs)),
             ),
       bottomNavigationBar: _buildFloatingNav(cs),
     );
@@ -732,7 +732,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       itemBuilder: (_, idx) {
         final item = _subjectGrades[idx];
         final shown = _godMode ? List<int>.filled(item.marks.isEmpty ? 3 : item.marks.length, 5) : item.marks;
-        final avg = shown.isEmpty ? '—' : (shown.reduce((a, b) => a + b) / shown.length).toStringAsFixed(2);
+        final avg = _godMode ? '5.00' : (item.items.isEmpty ? '—' : item.average.toStringAsFixed(2));
         return Container(
           margin: const EdgeInsets.only(bottom: 10),
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
@@ -745,7 +745,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                   children: [
                     Text(item.subject, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
                     const SizedBox(height: 4),
-                    Text(shown.isEmpty ? 'Оценок пока нет' : 'Оценки: ${shown.join(", ")}', style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant)),
+                    Text(shown.isEmpty ? 'Оценок пока нет' : 'Оценки: ${item.items.map((m) => "${m.value}(×${m.weight})").join(", ")}', style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant)),
                   ],
                 ),
               ),

@@ -4,7 +4,8 @@ import 'sgo_api.dart';
 
 class CalendarScreen extends StatefulWidget {
   final List<DaySchedule> loadedDays;
-  const CalendarScreen({super.key, required this.loadedDays});
+  final ValueChanged<int>? onSelectDayIndex;
+  const CalendarScreen({super.key, required this.loadedDays, this.onSelectDayIndex});
 
   @override
   State<CalendarScreen> createState() => _CalendarScreenState();
@@ -27,12 +28,12 @@ class _CalendarScreenState extends State<CalendarScreen> {
     return null;
   }
 
-  DaySchedule? _findSchedule(DateTime d) {
+  int _findScheduleIndex(DateTime d) {
     final iso = '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
-    for (final day in widget.loadedDays) {
-      if (day.dateIso.startsWith(iso)) return day;
+    for (int i = 0; i < widget.loadedDays.length; i++) {
+      if (widget.loadedDays[i].dateIso.startsWith(iso)) return i;
     }
-    return null;
+    return -1;
   }
 
   @override
@@ -46,7 +47,8 @@ class _CalendarScreenState extends State<CalendarScreen> {
     final leadingBlanks = firstDay.weekday - 1;
 
     final reason = _holidayReason(_selectedDate);
-    final schedule = _findSchedule(_selectedDate);
+    final schedIdx = _findScheduleIndex(_selectedDate);
+    final schedule = schedIdx >= 0 ? widget.loadedDays[schedIdx] : null;
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(18, 8, 18, 100),
@@ -66,10 +68,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
                     },
                     icon: const Icon(Icons.chevron_left_rounded),
                   ),
-                  Text(
-                    '${months[_focusedMonth.month]} ${_focusedMonth.year}',
-                    style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
-                  ),
+                  Text('${months[_focusedMonth.month]} ${_focusedMonth.year}', style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
                   IconButton.filledTonal(
                     onPressed: () {
                       HapticFeedback.selectionClick();
@@ -83,11 +82,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
               Row(
                 children: [
                   for (final w in weekHeaders)
-                    Expanded(
-                      child: Center(
-                        child: Text(w, style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: cs.onSurfaceVariant)),
-                      ),
-                    ),
+                    Expanded(child: Center(child: Text(w, style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: cs.onSurfaceVariant)))),
                 ],
               ),
               const SizedBox(height: 8),
@@ -102,7 +97,8 @@ class _CalendarScreenState extends State<CalendarScreen> {
                   final date = DateTime(_focusedMonth.year, _focusedMonth.month, dayNum);
                   final isSel = date.year == _selectedDate.year && date.month == _selectedDate.month && date.day == _selectedDate.day;
                   final isHoliday = _holidayReason(date) != null;
-                  final hasLessons = _findSchedule(date)?.lessons.isNotEmpty ?? false;
+                  final dayIdx = _findScheduleIndex(date);
+                  final hasLessons = dayIdx >= 0 && widget.loadedDays[dayIdx].lessons.isNotEmpty;
 
                   Color bg = Colors.transparent;
                   Color fg = cs.onSurface;
@@ -125,9 +121,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
                     child: AnimatedContainer(
                       duration: const Duration(milliseconds: 220),
                       decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(14)),
-                      child: Center(
-                        child: Text('$dayNum', style: TextStyle(fontWeight: isSel || isHoliday ? FontWeight.bold : FontWeight.w500, color: fg)),
-                      ),
+                      child: Center(child: Text('$dayNum', style: TextStyle(fontWeight: isSel || isHoliday ? FontWeight.bold : FontWeight.w500, color: fg))),
                     ),
                   );
                 },
@@ -138,58 +132,33 @@ class _CalendarScreenState extends State<CalendarScreen> {
         const SizedBox(height: 16),
         Container(
           padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            color: reason != null ? cs.errorContainer : cs.primaryContainer,
-            borderRadius: BorderRadius.circular(26),
-          ),
+          decoration: BoxDecoration(color: reason != null ? cs.errorContainer : cs.primaryContainer, borderRadius: BorderRadius.circular(26)),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
                 '${_selectedDate.day} ${months[_selectedDate.month]} • ${weekHeaders[_selectedDate.weekday - 1]}',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  color: reason != null ? cs.onErrorContainer : cs.onPrimaryContainer,
-                ),
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: reason != null ? cs.onErrorContainer : cs.onPrimaryContainer),
               ),
               const SizedBox(height: 6),
               Text(
                 reason ?? (schedule != null && schedule.lessons.isNotEmpty ? 'Учебный день (${schedule.lessons.length} ур.)' : 'Учебный день'),
-                style: TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w800,
-                  color: reason != null ? cs.onErrorContainer : cs.onPrimaryContainer,
-                ),
+                style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: reason != null ? cs.onErrorContainer : cs.onPrimaryContainer),
               ),
+              if (schedIdx >= 0 && widget.onSelectDayIndex != null) ...[
+                const SizedBox(height: 12),
+                FilledButton.icon(
+                  onPressed: () {
+                    HapticFeedback.mediumImpact();
+                    widget.onSelectDayIndex!(schedIdx);
+                  },
+                  icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                  label: const Text('Открыть этот день в Дневнике'),
+                ),
+              ],
             ],
           ),
         ),
-        if (schedule != null && schedule.lessons.isNotEmpty) ...[
-          const SizedBox(height: 12),
-          for (final l in schedule.lessons)
-            Container(
-              margin: const EdgeInsets.only(bottom: 10),
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-              decoration: BoxDecoration(color: cs.surfaceContainerLow, borderRadius: BorderRadius.circular(22)),
-              child: Row(
-                children: [
-                  CircleAvatar(radius: 15, backgroundColor: cs.secondaryContainer, child: Text('${l.num}', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold))),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(l.subject, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
-                        Text(l.homework, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant)),
-                      ],
-                    ),
-                  ),
-                  Text(l.time.split('–').first.trim(), style: TextStyle(fontSize: 12, color: cs.primary, fontWeight: FontWeight.bold)),
-                ],
-              ),
-            ),
-        ],
       ],
     );
   }
