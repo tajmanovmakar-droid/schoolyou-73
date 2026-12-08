@@ -12,34 +12,46 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  Map<String, dynamic> _formData = {};
+  int _cid = 2;
+  int _sid = 73;
+  int _sft = 2;
+
+  List<dynamic> _provinces = [];
   List<dynamic> _cities = [];
   List<dynamic> _schools = [];
+
+  Map<String, dynamic>? _selectedProvince;
   Map<String, dynamic>? _selectedCity;
   Map<String, dynamic>? _selectedSchool;
+
   bool _loading = true;
+  bool _loadingCities = false;
+  bool _loadingSchools = false;
   bool _submitting = false;
+
   final _loginCtrl = TextEditingController();
   final _passCtrl = TextEditingController();
 
   @override
   void initState() {
     super.initState();
-    _loadRegion();
+    _initForm();
   }
 
-  Future<void> _loadRegion() async {
+  Future<void> _initForm() async {
     try {
-      final data = await SgoApi.getForm();
+      final data = await SgoApi.getInitialForm();
       setState(() {
-        _formData = data;
-        _cities = data['_places'] ?? [];
+        _cid = data['cid'] ?? 2;
+        _sid = data['sid'] ?? 73;
+        _sft = data['sft'] ?? 2;
+        _provinces = data['provinces'] ?? [];
+        _cities = data['cities'] ?? [];
         _schools = data['schools'] ?? [];
-        if (_cities.isNotEmpty) {
-          _selectedCity = _cities.first;
-          final list = _schools.where((s) => s['cid'] == _selectedCity!['id']).toList();
-          if (list.isNotEmpty) _selectedSchool = list.first;
-        }
+        final defPid = data['pid'];
+        _selectedProvince = _provinces.firstWhere((p) => p['id'] == defPid, orElse: () => _provinces.isNotEmpty ? _provinces.first : null);
+        _selectedCity = _cities.isNotEmpty ? _cities.first : null;
+        _selectedSchool = _schools.isNotEmpty ? _schools.first : null;
         _loading = false;
       });
     } catch (_) {
@@ -47,20 +59,70 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
+  Future<void> _onSelectProvince(Map<String, dynamic> prov) async {
+    setState(() {
+      _selectedProvince = prov;
+      _selectedCity = null;
+      _selectedSchool = null;
+      _cities = [];
+      _schools = [];
+      _loadingCities = true;
+    });
+    final cities = await SgoApi.getFormItems(
+      lastName: 'pid',
+      cid: _cid,
+      sid: _sid,
+      pid: prov['id'],
+      cn: 51,
+      sft: _sft,
+      scid: 1,
+    );
+    setState(() {
+      _cities = cities;
+      _loadingCities = false;
+    });
+    if (_cities.isNotEmpty) {
+      await _onSelectCity(_cities.first);
+    }
+  }
+
+  Future<void> _onSelectCity(Map<String, dynamic> city) async {
+    setState(() {
+      _selectedCity = city;
+      _selectedSchool = null;
+      _schools = [];
+      _loadingSchools = true;
+    });
+    final schools = await SgoApi.getFormItems(
+      lastName: 'cn',
+      cid: _cid,
+      sid: _sid,
+      pid: _selectedProvince?['id'] ?? 358,
+      cn: city['id'],
+      sft: _sft,
+      scid: 1,
+    );
+    setState(() {
+      _schools = schools;
+      _selectedSchool = _schools.isNotEmpty ? _schools.first : null;
+      _loadingSchools = false;
+    });
+  }
+
   Future<void> _handleLogin() async {
-    if (_selectedCity == null || _selectedSchool == null || _loginCtrl.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Заполните все поля')));
+    if (_selectedSchool == null || _loginCtrl.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Выберите школу и введите логин')));
       return;
     }
     setState(() => _submitting = true);
     HapticFeedback.mediumImpact();
 
     final error = await SgoApi.login(
-      cid: _formData['cid'] ?? 2,
-      sid: _formData['sid'] ?? 73,
-      pid: _formData['pid'] ?? -1,
+      cid: _cid,
+      sid: _sid,
+      pid: _selectedProvince!['id'],
       cn: _selectedCity!['id'],
-      sft: _formData['sft'] ?? 2,
+      sft: _sft,
       scid: _selectedSchool!['id'],
       username: _loginCtrl.text.trim(),
       password: _passCtrl.text,
@@ -79,7 +141,7 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
-  void _openPicker({required String title, required List<dynamic> items, required Function(dynamic) onSelect, bool isCity = false}) {
+  void _openPicker({required String title, required List<dynamic> items, required Function(dynamic) onSelect}) {
     HapticFeedback.lightImpact();
     showModalBottomSheet(
       context: context,
@@ -92,14 +154,7 @@ class _LoginScreenState extends State<LoginScreen> {
         return StatefulBuilder(
           builder: (ctx, setModalState) {
             final q = query.toLowerCase().replaceAll('ё', 'е');
-            final filtered = items.where((i) {
-              final name = i['name'].toString().toLowerCase().replaceAll('ё', 'е');
-              if (name.contains(q)) return true;
-              if (isCity && q.isNotEmpty) {
-                return _schools.any((s) => s['cid'] == i['id'] && s['name'].toString().toLowerCase().replaceAll('ё', 'е').contains(q));
-              }
-              return false;
-            }).toList();
+            final filtered = items.where((i) => i['name'].toString().toLowerCase().replaceAll('ё', 'е').contains(q)).toList();
 
             return Padding(
               padding: EdgeInsets.only(left: 20, right: 20, bottom: MediaQuery.of(ctx).viewInsets.bottom + 16),
@@ -110,7 +165,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   const SizedBox(height: 12),
                   TextField(
                     decoration: InputDecoration(
-                      hintText: isCity ? 'Район, город или посёлок...' : 'Название школы...',
+                      hintText: 'Поиск...',
                       prefixIcon: const Icon(Icons.search_rounded),
                       filled: true,
                       border: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: BorderSide.none),
@@ -165,32 +220,36 @@ class _LoginScreenState extends State<LoginScreen> {
                     const SizedBox(height: 18),
                     const Text('SchoolYou 73', style: TextStyle(fontSize: 30, fontWeight: FontWeight.bold)),
                     Text('Ульяновская область • Реальный вход', style: TextStyle(color: cs.onSurfaceVariant)),
-                    const SizedBox(height: 24),
+                    const SizedBox(height: 22),
                     _pickerTile(
                       cs: cs,
-                      label: 'Населенный пункт / Район',
-                      value: _selectedCity?['name'] ?? 'Выберите город/район',
+                      label: 'Район / Городской округ',
+                      value: _selectedProvince?['name'] ?? 'Выберите район',
                       onTap: () => _openPicker(
-                        title: 'Населенный пункт / Район',
-                        items: _cities,
-                        isCity: true,
-                        onSelect: (c) {
-                          setState(() {
-                            _selectedCity = c;
-                            final list = _schools.where((s) => s['cid'] == c['id']).toList();
-                            _selectedSchool = list.isNotEmpty ? list.first : null;
-                          });
-                        },
+                        title: 'Выберите район',
+                        items: _provinces,
+                        onSelect: (p) => _onSelectProvince(p),
                       ),
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 10),
+                    _pickerTile(
+                      cs: cs,
+                      label: 'Населённый пункт',
+                      value: _loadingCities ? 'Загрузка посёлков...' : (_selectedCity?['name'] ?? 'Выберите населённый пункт'),
+                      onTap: () => _openPicker(
+                        title: 'Населённый пункт',
+                        items: _cities,
+                        onSelect: (c) => _onSelectCity(c),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
                     _pickerTile(
                       cs: cs,
                       label: 'Школа',
-                      value: _selectedSchool?['name'] ?? 'Выберите школу',
+                      value: _loadingSchools ? 'Загрузка школ...' : (_selectedSchool?['name'] ?? 'Выберите школу'),
                       onTap: () => _openPicker(
                         title: 'Выберите школу',
-                        items: _schools.where((s) => s['cid'] == _selectedCity?['id']).toList(),
+                        items: _schools,
                         onSelect: (s) => setState(() => _selectedSchool = s),
                       ),
                     ),
@@ -205,7 +264,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         border: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: BorderSide.none),
                       ),
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 10),
                     TextField(
                       controller: _passCtrl,
                       obscureText: true,
@@ -217,7 +276,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         border: OutlineInputBorder(borderRadius: BorderRadius.circular(18), borderSide: BorderSide.none),
                       ),
                     ),
-                    const SizedBox(height: 24),
+                    const SizedBox(height: 22),
                     FilledButton(
                       style: FilledButton.styleFrom(
                         minimumSize: const Size(double.infinity, 58),
@@ -240,7 +299,7 @@ class _LoginScreenState extends State<LoginScreen> {
       onTap: onTap,
       borderRadius: BorderRadius.circular(20),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
         decoration: BoxDecoration(color: cs.surfaceContainerHighest.withOpacity(0.55), borderRadius: BorderRadius.circular(20)),
         child: Row(
           children: [
@@ -250,7 +309,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 children: [
                   Text(label, style: TextStyle(fontSize: 12, color: cs.primary, fontWeight: FontWeight.w600)),
                   const SizedBox(height: 2),
-                  Text(value, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500)),
+                  Text(value, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w500)),
                 ],
               ),
             ),

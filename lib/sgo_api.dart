@@ -12,22 +12,31 @@ class SgoApi {
 
   static String _md5(String input) => md5.convert(utf8.encode(input)).toString();
 
-  static Future<Map<String, dynamic>> getForm() async {
+  static Future<Map<String, dynamic>> getInitialForm() async {
     final req = await _client().getUrl(Uri.parse('$host/webapi/prepareloginform'));
     req.headers.add('User-Agent', 'Mozilla/5.0 (Linux; Android 14)');
     final res = await req.close().timeout(const Duration(seconds: 10));
     final body = await res.transform(utf8.decoder).join();
-    final data = json.decode(body) as Map<String, dynamic>;
+    return json.decode(body) as Map<String, dynamic>;
+  }
 
-    List<dynamic> places = [];
-    for (var key in ['cities', 'districts', 'provinces']) {
-      if (data[key] is List && (data[key] as List).isNotEmpty) {
-        places = data[key];
-        break;
-      }
-    }
-    data['_places'] = places;
-    return data;
+  static Future<List<dynamic>> getFormItems({
+    required String lastName,
+    required int cid,
+    required int sid,
+    required int pid,
+    required int cn,
+    required int sft,
+    required int scid,
+  }) async {
+    final uri = Uri.parse('$host/webapi/loginform?LASTNAME=$lastName&cid=$cid&sid=$sid&pid=$pid&cn=$cn&sft=$sft&scid=$scid');
+    final req = await _client().getUrl(uri);
+    req.headers.add('User-Agent', 'Mozilla/5.0 (Linux; Android 14)');
+    final res = await req.close().timeout(const Duration(seconds: 10));
+    if (res.statusCode != 200) return [];
+    final body = await res.transform(utf8.decoder).join();
+    final data = json.decode(body) as Map<String, dynamic>;
+    return (data['items'] as List?) ?? [];
   }
 
   static Future<String?> login({
