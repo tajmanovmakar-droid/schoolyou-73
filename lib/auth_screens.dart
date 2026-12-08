@@ -93,7 +93,7 @@ class _EsiaWebViewScreenState extends State<EsiaWebViewScreen> {
             final data = json.decode(msg.message);
             if (data['type'] == 'init' && data['name'] != null) {
               _studentName = data['name'].toString();
-              setState(() => _status = 'Профиль: $_studentName • Грузим ±3 месяца...');
+              setState(() => _status = 'Профиль: $_studentName • Грузим оценки и расписание...');
             } else if (data['type'] == 'full' && data['body'] != null) {
               _completed = true;
               await SgoApi.saveSessionData(_studentName, data['body'].toString());
@@ -123,23 +123,44 @@ class _EsiaWebViewScreenState extends State<EsiaWebViewScreen> {
   Future<void> _injectSniffer() async {
     const js = '''
       (function() {
-        if (window.__ysHooked3) return;
-        window.__ysHooked3 = true;
+        if (window.__ysHooked4) return;
+        window.__ysHooked4 = true;
 
-        async function fetchHalfYear(fallbackText, urlStr) {
+        async function collectTrimesterAndSchedule(fallbackText, urlStr) {
           try {
             const u = new URL(urlStr, location.origin);
             const stId = u.searchParams.get('studentId');
-            const now = new Date();
-            const past = new Date(now.getTime() - 95 * 24 * 3600 * 1000);
-            const future = new Date(now.getTime() + 95 * 24 * 3600 * 1000);
-            const fmt = d => d.toISOString().slice(0, 10);
-            let bigText = fallbackText;
-            if (stId) {
-              const r = await fetch('/webapi/student/diary?studentId=' + stId + '&weekStart=' + fmt(past) + '&weekEnd=' + fmt(future) + '&withLaAssigns=true', { credentials: 'include' });
-              if (r.ok) bigText = await r.text();
+            if (!stId) {
+              YouSchoolBridge.postMessage(JSON.stringify({ type: 'full', body: fallbackText }));
+              return;
             }
-            YouSchoolBridge.postMessage(JSON.stringify({ type: 'full', body: bigText }));
+            const fmt = d => d.toISOString().slice(0, 10);
+            const now = new Date();
+            let allDays = [];
+
+            // Загружаем по 14 дней за последние 5 недель (весь 2-й триместр) + 6 недель вперёд
+            for (let offset = -42; offset <= 42; offset += 14) {
+              const s = new Date(now.getTime() + offset * 24 * 3600 * 1000);
+              const e = new Date(s.getTime() + 13 * 24 * 3600 * 1000);
+              const r = await fetch('/webapi/student/diary?studentId=' + stId + '&weekStart=' + fmt(s) + '&weekEnd=' + fmt(e) + '&withLaAssigns=true', { credentials: 'include' });
+              if (r.ok) {
+                const j = await r.json();
+                if (j.weekDays) allDays = allDays.concat(j.weekDays);
+              }
+            }
+
+            // Убираем дубликаты дней по дате
+            const seen = new Set();
+            const uniqueDays = [];
+            for (const d of allDays) {
+              if (!seen.has(d.date)) {
+                seen.add(d.date);
+                uniqueDays.push(d);
+              }
+            }
+            uniqueDays.sort((a, b) => a.date.localeCompare(b.date));
+            const payload = uniqueDays.length > 0 ? JSON.stringify({ weekDays: uniqueDays }) : fallbackText;
+            YouSchoolBridge.postMessage(JSON.stringify({ type: 'full', body: payload }));
           } catch (e) {
             YouSchoolBridge.postMessage(JSON.stringify({ type: 'full', body: fallbackText }));
           }
@@ -161,7 +182,7 @@ class _EsiaWebViewScreenState extends State<EsiaWebViewScreen> {
               }
               if (this.__ysUrl.includes('/webapi/student/diary?') && !window.__ysCaught) {
                 window.__ysCaught = true;
-                fetchHalfYear(this.responseText, this.__ysUrl);
+                collectTrimesterAndSchedule(this.responseText, this.__ysUrl);
               }
             } catch (e) {}
           });
@@ -183,7 +204,7 @@ class _EsiaWebViewScreenState extends State<EsiaWebViewScreen> {
               window.__ysCaught = true;
               const clone = res.clone();
               const txt = await clone.text();
-              fetchHalfYear(txt, url);
+              collectTrimesterAndSchedule(txt, url);
             }
           } catch (e) {}
           return res;
