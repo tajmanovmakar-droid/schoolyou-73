@@ -5,6 +5,7 @@ import 'package:crypto/crypto.dart';
 class SgoApi {
   static final String host = 'https://' + 'sgo.' + 'cit73.ru';
   static String? accessToken;
+  static String webCookies = '';
   static int? studentId;
   static List<Cookie> cookies = [];
 
