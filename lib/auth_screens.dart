@@ -146,7 +146,9 @@ class _EsiaWebViewScreenState extends State<EsiaWebViewScreen> {
             final data = json.decode(msg.message);
             if (data['type'] == 'init' && data['name'] != null) {
               _studentName = data['name'].toString();
-              setState(() => _status = 'Профиль: $_studentName • Загружаем весь триместр...');
+              setState(() => _status = 'Профиль: $_studentName • Ждём дневник...');
+            } else if (data['type'] == 'status' && data['text'] != null) {
+              setState(() => _status = data['text'].toString());
             } else if (data['type'] == 'full' && data['body'] != null) {
               _completed = true;
               await SgoApi.saveSessionData(_studentName, data['body'].toString());
@@ -179,29 +181,20 @@ class _EsiaWebViewScreenState extends State<EsiaWebViewScreen> {
   Future<void> _injectSniffer() async {
     const js = '''
       (function() {
-        if (window.__ysDirectTerm) return;
-        window.__ysDirectTerm = true;
-        window.__ysHeaders = {};
+        if (window.__ysCloneXhr) return;
+        window.__ysCloneXhr = true;
 
-        const origSetHeader = XMLHttpRequest.prototype.setRequestHeader;
-        XMLHttpRequest.prototype.setRequestHeader = function(k, v) {
-          if (!this.__ysSkip) window.__ysHeaders[k] = v;
-          return origSetHeader.apply(this, arguments);
-        };
-
-        function xhrGet(url, hdrs) {
+        function sendClone(origUrl, origHeaders, weekStart, weekEnd) {
           return new Promise(resolve => {
             try {
+              const u = new URL(origUrl, location.origin);
+              u.searchParams.set('weekStart', weekStart);
+              u.searchParams.set('weekEnd', weekEnd);
               const x = new XMLHttpRequest();
-              x.__ysSkip = true;
-              x.open('GET', url, true);
-              x.withCredentials = true;
-              for (const k in hdrs) {
-                try { origSetHeader.call(x, k, hdrs[k]); } catch(_) {}
-              }
-              const at = sessionStorage.getItem('at') || localStorage.getItem('at');
-              if (at && !hdrs['at']) {
-                try { origSetHeader.call(x, 'at', at); } catch(_) {}
+              x.__ysInternal = true;
+              x.open('GET', u.pathname + u.search, true);
+              for (const [k, v] of Object.entries(origHeaders)) {
+                x.setRequestHeader(k, v);
               }
               x.onload = () => {
                 if (x.status === 200) {
@@ -214,70 +207,64 @@ class _EsiaWebViewScreenState extends State<EsiaWebViewScreen> {
           });
         }
 
-        async function loadAllWeeks(fallbackText, urlStr) {
-          try {
-            const u = new URL(urlStr, location.origin);
-            const stId = u.searchParams.get('studentId');
-            const wStartStr = u.searchParams.get('weekStart');
-            const baseDate = wStartStr ? new Date(wStartStr) : new Date();
-            if (!stId || isNaN(baseDate.getTime())) {
-              YouSchoolBridge.postMessage(JSON.stringify({ type: 'full', body: fallbackText }));
-              return;
-            }
-            const fmt = d => d.toISOString().slice(0, 10);
-            const hdrs = Object.assign({}, window.__ysHeaders);
-            const tasks = [];
-
-            for (let w = -6; w <= 3; w++) {
-              const s = new Date(baseDate.getTime() + w * 7 * 24 * 3600 * 1000);
-              const e = new Date(s.getTime() + 6 * 24 * 3600 * 1000);
-              tasks.push(xhrGet('/webapi/student/diary?studentId=' + stId + '&weekStart=' + fmt(s) + '&weekEnd=' + fmt(e) + '&withLaAssigns=true', hdrs));
-            }
-
-            const results = await Promise.all(tasks);
-            let allDays = [];
-            try {
-              const fb = JSON.parse(fallbackText);
-              if (fb && fb.weekDays) allDays = allDays.concat(fb.weekDays);
-            } catch(_) {}
-
-            for (const j of results) {
-              if (j && j.weekDays) allDays = allDays.concat(j.weekDays);
-            }
-
-            const seen = new Set();
-            const uniqueDays = [];
-            for (const d of allDays) {
-              if (d && d.date && !seen.has(d.date)) {
-                seen.add(d.date);
-                uniqueDays.push(d);
-              }
-            }
-            uniqueDays.sort((a, b) => a.date.localeCompare(b.date));
-            YouSchoolBridge.postMessage(JSON.stringify({ type: 'full', body: JSON.stringify({ weekDays: uniqueDays }) }));
-          } catch (e) {
-            YouSchoolBridge.postMessage(JSON.stringify({ type: 'full', body: fallbackText }));
-          }
-        }
-
         const origOpen = XMLHttpRequest.prototype.open;
+        const origSetHeader = XMLHttpRequest.prototype.setRequestHeader;
         const origSend = XMLHttpRequest.prototype.send;
+
         XMLHttpRequest.prototype.open = function(method, url) {
           this.__ysUrl = url ? url.toString() : '';
+          this.__ysHdrs = {};
           return origOpen.apply(this, arguments);
         };
+
+        XMLHttpRequest.prototype.setRequestHeader = function(k, v) {
+          if (this.__ysHdrs) this.__ysHdrs[k] = v;
+          return origSetHeader.apply(this, arguments);
+        };
+
         XMLHttpRequest.prototype.send = function() {
-          if (!this.__ysSkip) {
-            this.addEventListener('load', function() {
+          if (!this.__ysInternal) {
+            this.addEventListener('load', async function() {
               try {
                 if (this.__ysUrl.includes('/webapi/student/diary/init')) {
                   const j = JSON.parse(this.responseText);
                   const name = j.students && j.students[0] && j.students[0].nickName;
                   if (name) YouSchoolBridge.postMessage(JSON.stringify({ type: 'init', name: name }));
                 }
-                if (this.__ysUrl.includes('/webapi/student/diary?') && !window.__ysCaught) {
-                  window.__ysCaught = true;
-                  loadAllWeeks(this.responseText, this.__ysUrl);
+                if (this.__ysUrl.includes('/webapi/student/diary?') && !window.__ysBusy) {
+                  window.__ysBusy = true;
+                  const firstJson = JSON.parse(this.responseText);
+                  const weeks = [
+                    ['2026-11-16', '2026-11-22'],
+                    ['2026-11-23', '2026-11-29'],
+                    ['2026-11-30', '2026-12-06'],
+                    ['2026-12-07', '2026-12-13'],
+                    ['2026-12-14', '2026-12-20']
+                  ];
+                  const responses = await Promise.all(
+                    weeks.map(w => sendClone(this.__ysUrl, this.__ysHdrs, w[0], w[1]))
+                  );
+                  let allDays = (firstJson && firstJson.weekDays) ? [...firstJson.weekDays] : [];
+                  for (const r of responses) {
+                    if (r && r.weekDays) allDays = allDays.concat(r.weekDays);
+                  }
+                  const seen = new Set();
+                  const unique = [];
+                  for (const d of allDays) {
+                    if (d && d.date && !seen.has(d.date)) {
+                      seen.add(d.date);
+                      unique.push(d);
+                    }
+                  }
+                  unique.sort((a, b) => a.date.localeCompare(b.date));
+                  YouSchoolBridge.postMessage(JSON.stringify({
+                    type: 'status',
+                    text: 'Загружено дней: ' + unique.length + ' • Готово!'
+                  }));
+                  YouSchoolBridge.postMessage(JSON.stringify({
+                    type: 'full',
+                    body: JSON.stringify({ weekDays: unique })
+                  }));
                 }
               } catch (e) {}
             });
