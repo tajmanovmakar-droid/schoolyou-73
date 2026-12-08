@@ -46,26 +46,6 @@ class LoginScreen extends StatelessWidget {
                 style: TextStyle(fontSize: 15, color: cs.onSurfaceVariant, height: 1.4),
               ),
               const Spacer(),
-              Container(
-                padding: const EdgeInsets.all(18),
-                decoration: BoxDecoration(
-                  color: cs.surfaceContainerLow,
-                  borderRadius: BorderRadius.circular(24),
-                ),
-                child: Row(
-                  children: [
-                    Icon(Icons.verified_user_rounded, color: cs.primary),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        'Безопасный вход через официальный портал Госуслуг (ЕСИА) без передачи пароля приложению',
-                        style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 16),
               FilledButton.icon(
                 style: FilledButton.styleFrom(
                   minimumSize: const Size(double.infinity, 60),
@@ -95,87 +75,114 @@ class _EsiaWebViewScreenState extends State<EsiaWebViewScreen> {
   late final WebViewController _controller;
   bool _isLoading = true;
   bool _completed = false;
-  Timer? _pollTimer;
+  String _status = 'Войдите через Госуслуги...';
+  String _studentName = 'Ученик';
 
   @override
   void initState() {
     super.initState();
     final url = 'https://' + 'sgo.' + 'cit73.ru/authorize/login';
+
     _controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
+      ..addJavaScriptChannel(
+        'YouSchoolBridge',
+        onMessageReceived: (msg) async {
+          if (_completed) return;
+          try {
+            final data = json.decode(msg.message);
+            if (data['type'] == 'init' && data['name'] != null) {
+              _studentName = data['name'].toString();
+              setState(() => _status = 'Найден профиль: $_studentName, ждём расписание...');
+            } else if (data['type'] == 'diary' && data['body'] != null) {
+              _completed = true;
+              await SgoApi.saveSessionData(_studentName, data['body'].toString());
+              if (!mounted) return;
+              HapticFeedback.mediumImpact();
+              Navigator.pushAndRemoveUntil(
+                context,
+                MaterialPageRoute(builder: (_) => const PinScreen(isSetup: true)),
+                (_) => false,
+              );
+            }
+          } catch (_) {}
+        },
+      )
       ..setNavigationDelegate(
         NavigationDelegate(
           onPageStarted: (_) => setState(() => _isLoading = true),
-          onPageFinished: (_) => setState(() => _isLoading = false),
+          onPageFinished: (_) async {
+            setState(() => _isLoading = false);
+            await _injectSniffer();
+          },
         ),
       )
       ..loadRequest(Uri.parse(url));
-
-    _pollTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (!_completed) _tryGrabDiary();
-    });
   }
 
-  @override
-  void dispose() {
-    _pollTimer?.cancel();
-    super.dispose();
-  }
+  Future<void> _injectSniffer() async {
+    const js = '''
+      (function() {
+        if (window.__ysHooked) return;
+        window.__ysHooked = true;
 
-  Future<void> _tryGrabDiary() async {
-    try {
-      final now = DateTime.now();
-      final monday = now.subtract(Duration(days: now.weekday - 1));
-      final sunday = monday.add(const Duration(days: 6));
-      String fmt(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+        const origOpen = XMLHttpRequest.prototype.open;
+        const origSend = XMLHttpRequest.prototype.send;
+        XMLHttpRequest.prototype.open = function(method, url) {
+          this.__ysUrl = url ? url.toString() : '';
+          return origOpen.apply(this, arguments);
+        };
+        XMLHttpRequest.prototype.send = function() {
+          this.addEventListener('load', function() {
+            try {
+              if (this.__ysUrl.includes('/webapi/student/diary/init')) {
+                const j = JSON.parse(this.responseText);
+                const name = j.students && j.students[0] && j.students[0].nickName;
+                if (name) YouSchoolBridge.postMessage(JSON.stringify({ type: 'init', name: name }));
+              }
+              if (this.__ysUrl.includes('/webapi/student/diary?')) {
+                YouSchoolBridge.postMessage(JSON.stringify({ type: 'diary', body: this.responseText }));
+              }
+            } catch (e) {}
+          });
+          return origSend.apply(this, arguments);
+        };
 
-      final js = '''
-        (async function() {
+        const origFetch = window.fetch;
+        window.fetch = async function() {
+          const res = await origFetch.apply(this, arguments);
           try {
-            if (!location.hostname.includes('cit73.ru')) return '';
-            const at = sessionStorage.getItem('at') || localStorage.getItem('at') || '';
-            const headers = at ? { 'at': at } : {};
-            const initRes = await fetch('/webapi/student/diary/init', { credentials: 'include', headers });
-            if (!initRes.ok) return '';
-            const initData = await initRes.json();
-            const st = initData.students && initData.students[0];
-            if (!st) return '';
-            const dRes = await fetch('/webapi/student/diary?studentId=' + st.studentId + '&weekStart=${fmt(monday)}&weekEnd=${fmt(sunday)}&withLaAssigns=true', { credentials: 'include', headers });
-            if (!dRes.ok) return '';
-            const dText = await dRes.text();
-            return JSON.stringify({ name: st.nickName || 'Ученик', diary: dText });
-          } catch (e) {
-            return '';
-          }
-        })();
-      ''';
-
-      final raw = await _controller.runJavaScriptReturningResult(js);
-      var str = raw.toString();
-      if (str.startsWith('"') && str.endsWith('"')) {
-        str = json.decode(str);
-      }
-      if (str.isNotEmpty && str.contains('"diary"')) {
-        final parsed = json.decode(str);
-        _completed = true;
-        _pollTimer?.cancel();
-        await SgoApi.saveSessionData(parsed['name'] ?? 'Ученик', parsed['diary'] ?? '');
-        if (!mounted) return;
-        HapticFeedback.mediumImpact();
-        Navigator.pushAndRemoveUntil(
-          context,
-          MaterialPageRoute(builder: (_) => const PinScreen(isSetup: true)),
-          (_) => false,
-        );
-      }
-    } catch (_) {}
+            const url = (arguments[0] && arguments[0].url) ? arguments[0].url : arguments[0].toString();
+            if (url.includes('/webapi/student/diary/init')) {
+              const clone = res.clone();
+              const j = await clone.json();
+              const name = j.students && j.students[0] && j.students[0].nickName;
+              if (name) YouSchoolBridge.postMessage(JSON.stringify({ type: 'init', name: name }));
+            }
+            if (url.includes('/webapi/student/diary?')) {
+              const clone = res.clone();
+              const txt = await clone.text();
+              YouSchoolBridge.postMessage(JSON.stringify({ type: 'diary', body: txt }));
+            }
+          } catch (e) {}
+          return res;
+        };
+      })();
+    ''';
+    await _controller.runJavaScript(js);
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Вход через Госуслуги'),
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Вход через Госуслуги', style: TextStyle(fontSize: 17)),
+            Text(_status, style: const TextStyle(fontSize: 11)),
+          ],
+        ),
         bottom: _isLoading
             ? const PreferredSize(preferredSize: Size.fromHeight(3), child: LinearProgressIndicator())
             : null,
