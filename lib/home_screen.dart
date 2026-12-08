@@ -1,3 +1,4 @@
+import 'calendar_screen.dart';
 import 'lesson_detail_screen.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -319,6 +320,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   Widget _buildFloatingNav(ColorScheme cs) {
     final items = [
       (Icons.dashboard_outlined, Icons.dashboard_rounded, 'Дневник'),
+      (Icons.calendar_month_outlined, Icons.calendar_month_rounded, 'Календарь'),
       (Icons.grade_outlined, Icons.grade_rounded, 'Оценки'),
     ];
     return SafeArea(
@@ -437,7 +439,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
           : PageTransitionSwitcher(
               duration: const Duration(milliseconds: 350),
               transitionBuilder: (child, anim, sec) => FadeThroughTransition(animation: anim, secondaryAnimation: sec, child: child),
-              child: _tab == 0 ? _buildToday(cs) : _buildSubjectsGrades(cs),
+              child: _tab == 0 ? _buildToday(cs) : (_tab == 1 ? CalendarScreen(loadedDays: _days) : _buildSubjectsGrades(cs)),
             ),
       bottomNavigationBar: _buildFloatingNav(cs),
     );
