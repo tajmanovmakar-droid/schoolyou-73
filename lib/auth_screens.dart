@@ -39,10 +39,10 @@ class LoginScreen extends StatelessWidget {
                 child: Icon(Icons.school_rounded, size: 40, color: cs.onPrimaryContainer),
               ),
               const SizedBox(height: 20),
-              const Text('YouSchool', style: TextStyle(fontSize: 32, fontWeight: FontWeight.bold)),
+              const Text('YouSchool 2.0', style: TextStyle(fontSize: 32, fontWeight: FontWeight.bold)),
               const SizedBox(height: 6),
               Text(
-                'Ульяновская область • Электронный дневник в стиле Material Design 3',
+                'Ульяновская область • Расписание на полгода и оценки за триместр',
                 style: TextStyle(fontSize: 15, color: cs.onSurfaceVariant, height: 1.4),
               ),
               const Spacer(),
@@ -93,8 +93,8 @@ class _EsiaWebViewScreenState extends State<EsiaWebViewScreen> {
             final data = json.decode(msg.message);
             if (data['type'] == 'init' && data['name'] != null) {
               _studentName = data['name'].toString();
-              setState(() => _status = 'Найден профиль: $_studentName, ждём расписание...');
-            } else if (data['type'] == 'diary' && data['body'] != null) {
+              setState(() => _status = 'Профиль: $_studentName • Грузим ±3 месяца...');
+            } else if (data['type'] == 'full' && data['body'] != null) {
               _completed = true;
               await SgoApi.saveSessionData(_studentName, data['body'].toString());
               if (!mounted) return;
@@ -123,8 +123,27 @@ class _EsiaWebViewScreenState extends State<EsiaWebViewScreen> {
   Future<void> _injectSniffer() async {
     const js = '''
       (function() {
-        if (window.__ysHooked) return;
-        window.__ysHooked = true;
+        if (window.__ysHooked3) return;
+        window.__ysHooked3 = true;
+
+        async function fetchHalfYear(fallbackText, urlStr) {
+          try {
+            const u = new URL(urlStr, location.origin);
+            const stId = u.searchParams.get('studentId');
+            const now = new Date();
+            const past = new Date(now.getTime() - 95 * 24 * 3600 * 1000);
+            const future = new Date(now.getTime() + 95 * 24 * 3600 * 1000);
+            const fmt = d => d.toISOString().slice(0, 10);
+            let bigText = fallbackText;
+            if (stId) {
+              const r = await fetch('/webapi/student/diary?studentId=' + stId + '&weekStart=' + fmt(past) + '&weekEnd=' + fmt(future) + '&withLaAssigns=true', { credentials: 'include' });
+              if (r.ok) bigText = await r.text();
+            }
+            YouSchoolBridge.postMessage(JSON.stringify({ type: 'full', body: bigText }));
+          } catch (e) {
+            YouSchoolBridge.postMessage(JSON.stringify({ type: 'full', body: fallbackText }));
+          }
+        }
 
         const origOpen = XMLHttpRequest.prototype.open;
         const origSend = XMLHttpRequest.prototype.send;
@@ -140,8 +159,9 @@ class _EsiaWebViewScreenState extends State<EsiaWebViewScreen> {
                 const name = j.students && j.students[0] && j.students[0].nickName;
                 if (name) YouSchoolBridge.postMessage(JSON.stringify({ type: 'init', name: name }));
               }
-              if (this.__ysUrl.includes('/webapi/student/diary?')) {
-                YouSchoolBridge.postMessage(JSON.stringify({ type: 'diary', body: this.responseText }));
+              if (this.__ysUrl.includes('/webapi/student/diary?') && !window.__ysCaught) {
+                window.__ysCaught = true;
+                fetchHalfYear(this.responseText, this.__ysUrl);
               }
             } catch (e) {}
           });
@@ -159,10 +179,11 @@ class _EsiaWebViewScreenState extends State<EsiaWebViewScreen> {
               const name = j.students && j.students[0] && j.students[0].nickName;
               if (name) YouSchoolBridge.postMessage(JSON.stringify({ type: 'init', name: name }));
             }
-            if (url.includes('/webapi/student/diary?')) {
+            if (url.includes('/webapi/student/diary?') && !window.__ysCaught) {
+              window.__ysCaught = true;
               const clone = res.clone();
               const txt = await clone.text();
-              YouSchoolBridge.postMessage(JSON.stringify({ type: 'diary', body: txt }));
+              fetchHalfYear(txt, url);
             }
           } catch (e) {}
           return res;

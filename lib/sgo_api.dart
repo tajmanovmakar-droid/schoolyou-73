@@ -10,6 +10,7 @@ class LessonItem {
   final String room;
   final String homework;
   final String mark;
+  final bool isWindow;
 
   LessonItem({
     required this.num,
@@ -20,7 +21,10 @@ class LessonItem {
     required this.room,
     required this.homework,
     required this.mark,
+    this.isWindow = false,
   });
+
+  String get uid => '${subject}_$num';
 }
 
 class DaySchedule {
@@ -38,16 +42,31 @@ class SubjectGrades {
   SubjectGrades({required this.subject, required this.marks});
 
   double get average => marks.isEmpty ? 0.0 : marks.reduce((a, b) => a + b) / marks.length;
+
+  int fivesNeededFor(double target) {
+    if (marks.isEmpty || average >= target) return 0;
+    int sum = marks.reduce((a, b) => a + b);
+    int count = marks.length;
+    int added = 0;
+    while ((sum / count) < target && added < 30) {
+      sum += 5;
+      count += 1;
+      added += 1;
+    }
+    return added;
+  }
 }
 
 class DiaryPayload {
   final String studentName;
   final List<DaySchedule> days;
+  final int todayIndex;
   final List<SubjectGrades> subjectGrades;
 
   DiaryPayload({
     required this.studentName,
     required this.days,
+    required this.todayIndex,
     required this.subjectGrades,
   });
 }
@@ -56,12 +75,12 @@ class SgoApi {
   static String rawDiaryJson = '';
   static String studentNameCache = 'Ученик';
 
-  static Future<void> saveSessionData(String name, String diaryJson) async {
+  static Future<void> saveSessionData(String name, String bigJson) async {
     studentNameCache = name;
-    rawDiaryJson = diaryJson;
+    rawDiaryJson = bigJson;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('student_name', name);
-    await prefs.setString('diary_json', diaryJson);
+    await prefs.setString('diary_json', bigJson);
   }
 
   static Future<DiaryPayload?> parseSavedDiary() async {
@@ -74,17 +93,24 @@ class SgoApi {
       if (rawDiaryJson.isEmpty) return null;
 
       final dJson = json.decode(rawDiaryJson) as Map<String, dynamic>;
-      final weekDays = dJson['weekDays'] as List? ?? [];
       const dayNames = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+      const monthNames = ['', 'янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
+
+      final now = DateTime.now();
+      final todayStr = '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
 
       List<DaySchedule> days = [];
       Map<String, List<int>> marksBySubject = {};
+      int foundTodayIdx = 0;
 
+      final weekDays = dJson['weekDays'] as List? ?? [];
       for (int idx = 0; idx < weekDays.length; idx++) {
         final day = weekDays[idx];
         final dateStr = (day['date'] ?? '').toString();
+        if (dateStr.startsWith(todayStr)) foundTodayIdx = days.length;
+
         final lessons = day['lessons'] as List? ?? [];
-        List<LessonItem> dayItems = [];
+        List<LessonItem> rawItems = [];
 
         for (var l in lessons) {
           final subj = l['subjectName']?.toString() ?? 'Предмет';
@@ -109,8 +135,8 @@ class SgoApi {
           final st = l['startTime']?.toString() ?? '';
           final et = l['endTime']?.toString() ?? '';
 
-          dayItems.add(LessonItem(
-            num: l['number'] ?? (dayItems.length + 1),
+          rawItems.add(LessonItem(
+            num: l['number'] ?? (rawItems.length + 1),
             subject: subj,
             time: '$st – $et',
             startTime: st,
@@ -121,9 +147,27 @@ class SgoApi {
           ));
         }
 
+        List<LessonItem> withWindows = [];
+        for (int i = 0; i < rawItems.length; i++) {
+          if (i > 0 && rawItems[i].num - rawItems[i - 1].num > 1) {
+            withWindows.add(LessonItem(
+              num: rawItems[i - 1].num + 1,
+              subject: 'Окошко • Свободный урок',
+              time: '${rawItems[i - 1].endTime} – ${rawItems[i].startTime}',
+              startTime: rawItems[i - 1].endTime,
+              endTime: rawItems[i].startTime,
+              room: '',
+              homework: 'Можно отдохнуть или повторить ДЗ',
+              mark: '',
+              isWindow: true,
+            ));
+          }
+          withWindows.add(rawItems[i]);
+        }
+
         final dt = DateTime.tryParse(dateStr);
-        final label = dt != null ? '${dayNames[dt.weekday - 1]}, ${dt.day}' : 'День ${idx + 1}';
-        days.add(DaySchedule(label: label, dateIso: dateStr, lessons: dayItems));
+        final label = dt != null ? '${dayNames[dt.weekday - 1]}, ${dt.day} ${monthNames[dt.month]}' : 'День ${idx + 1}';
+        days.add(DaySchedule(label: label, dateIso: dateStr, lessons: withWindows));
       }
 
       final subjectList = marksBySubject.entries
@@ -134,6 +178,7 @@ class SgoApi {
       return DiaryPayload(
         studentName: studentNameCache,
         days: days,
+        todayIndex: foundTodayIdx,
         subjectGrades: subjectList,
       );
     } catch (_) {
