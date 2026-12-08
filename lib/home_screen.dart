@@ -325,7 +325,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     ];
     return SafeArea(
       child: Container(
-        margin: const EdgeInsets.fromLTRB(28, 6, 28, 12),
+        margin: const EdgeInsets.fromLTRB(16, 6, 16, 12),
         padding: const EdgeInsets.all(6),
         decoration: BoxDecoration(
           color: cs.surfaceContainerHigh,
@@ -358,7 +358,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                       children: [
                         Icon(_tab == i ? items[i].$2 : items[i].$1,
                             color: _tab == i ? cs.onSecondaryContainer : cs.onSurfaceVariant, size: 22),
-                        const SizedBox(width: 8),
+                        const SizedBox(width: 5),
                         Text(items[i].$3,
                             style: TextStyle(
                                 fontWeight: _tab == i ? FontWeight.bold : FontWeight.w500,
@@ -579,7 +579,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
             controller: _daysScrollCtrl,
             scrollDirection: Axis.horizontal,
             itemCount: _days.length,
-            separatorBuilder: (_, __) => const SizedBox(width: 8),
+            separatorBuilder: (_, __) => const SizedBox(width: 5),
             itemBuilder: (_, idx) {
               final sel = idx == _selectedDayIdx;
               return ChoiceChip(

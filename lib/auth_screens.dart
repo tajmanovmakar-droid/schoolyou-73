@@ -201,7 +201,7 @@ class _EsiaWebViewScreenState extends State<EsiaWebViewScreen> {
         }
 
         async function walkWeeks() {
-          for (let step = 1; step <= 6; step++) {
+          for (let step = 1; step <= 7; step++) {
             await new Promise(r => setTimeout(r, 650));
             const prevBtn = document.querySelector('button[title*="Предыдущ"], button[aria-label*="Предыдущ"], .fc-prev-button, button.btn-prev, [class*="prev"]');
             if (prevBtn) {
