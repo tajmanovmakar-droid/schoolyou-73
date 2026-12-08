@@ -5,6 +5,8 @@ class LessonItem {
   final int num;
   final String subject;
   final String time;
+  final String startTime;
+  final String endTime;
   final String room;
   final String homework;
   final String mark;
@@ -13,6 +15,8 @@ class LessonItem {
     required this.num,
     required this.subject,
     required this.time,
+    required this.startTime,
+    required this.endTime,
     required this.room,
     required this.homework,
     required this.mark,
@@ -27,15 +31,24 @@ class DaySchedule {
   DaySchedule({required this.label, required this.dateIso, required this.lessons});
 }
 
+class SubjectGrades {
+  final String subject;
+  final List<int> marks;
+
+  SubjectGrades({required this.subject, required this.marks});
+
+  double get average => marks.isEmpty ? 0.0 : marks.reduce((a, b) => a + b) / marks.length;
+}
+
 class DiaryPayload {
   final String studentName;
   final List<DaySchedule> days;
-  final List<int> allMarks;
+  final List<SubjectGrades> subjectGrades;
 
   DiaryPayload({
     required this.studentName,
     required this.days,
-    required this.allMarks,
+    required this.subjectGrades,
   });
 }
 
@@ -65,7 +78,7 @@ class SgoApi {
       const dayNames = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
 
       List<DaySchedule> days = [];
-      List<int> allMarks = [];
+      Map<String, List<int>> marksBySubject = {};
 
       for (int idx = 0; idx < weekDays.length; idx++) {
         final day = weekDays[idx];
@@ -74,6 +87,8 @@ class SgoApi {
         List<LessonItem> dayItems = [];
 
         for (var l in lessons) {
+          final subj = l['subjectName']?.toString() ?? 'Предмет';
+          marksBySubject.putIfAbsent(subj, () => []);
           final assigns = l['assignments'] as List? ?? [];
           List<String> hwParts = [];
           String dayMark = '';
@@ -85,14 +100,21 @@ class SgoApi {
             if (m != null) {
               dayMark = m.toString();
               final parsed = int.tryParse(dayMark);
-              if (parsed != null && parsed >= 2 && parsed <= 5) allMarks.add(parsed);
+              if (parsed != null && parsed >= 2 && parsed <= 5) {
+                marksBySubject[subj]!.add(parsed);
+              }
             }
           }
 
+          final st = l['startTime']?.toString() ?? '';
+          final et = l['endTime']?.toString() ?? '';
+
           dayItems.add(LessonItem(
             num: l['number'] ?? (dayItems.length + 1),
-            subject: l['subjectName']?.toString() ?? 'Предмет',
-            time: '${l['startTime'] ?? ''} – ${l['endTime'] ?? ''}',
+            subject: subj,
+            time: '$st – $et',
+            startTime: st,
+            endTime: et,
             room: l['room']?.toString() ?? '',
             homework: hwParts.isEmpty ? 'Домашнее задание не указано' : hwParts.join('\n'),
             mark: dayMark,
@@ -104,10 +126,15 @@ class SgoApi {
         days.add(DaySchedule(label: label, dateIso: dateStr, lessons: dayItems));
       }
 
+      final subjectList = marksBySubject.entries
+          .map((e) => SubjectGrades(subject: e.key, marks: e.value))
+          .toList()
+        ..sort((a, b) => a.subject.compareTo(b.subject));
+
       return DiaryPayload(
         studentName: studentNameCache,
         days: days,
-        allMarks: allMarks.isEmpty ? List<int>.of([5, 4, 5]) : allMarks,
+        subjectGrades: subjectList,
       );
     } catch (_) {
       return null;
