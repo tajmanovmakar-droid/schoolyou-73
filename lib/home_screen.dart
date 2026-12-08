@@ -29,7 +29,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
   }
 
   Future<void> _loadRealData() async {
-    final payload = await SgoApi.fetchRealDiary();
+    final payload = await SgoApi.parseSavedDiary();
     if (!mounted) return;
     setState(() {
       if (payload != null) {
@@ -100,7 +100,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
                 final prefs = await SharedPreferences.getInstance();
                 await prefs.remove('user_pin');
                 await prefs.remove('sgo_cookies');
-                SgoApi.webCookies = '';
+                SgoApi.rawDiaryJson = '';
                 if (!mounted) return;
                 Navigator.pop(ctx);
                 Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const LoginScreen()));

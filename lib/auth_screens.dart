@@ -1,4 +1,4 @@
-import 'package:shared_preferences/shared_preferences.dart';
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:webview_flutter/webview_flutter.dart';
@@ -8,8 +8,10 @@ import 'sgo_api.dart';
 class LoginScreen extends StatelessWidget {
   const LoginScreen({super.key});
 
-  void _openEsiaWebView(BuildContext context) {
+  Future<void> _openEsiaWebView(BuildContext context) async {
     HapticFeedback.mediumImpact();
+    await WebViewCookieManager().clearCookies();
+    if (!context.mounted) return;
     Navigator.push(
       context,
       MaterialPageRoute(builder: (_) => const EsiaWebViewScreen()),
@@ -36,7 +38,7 @@ class LoginScreen extends StatelessWidget {
                 child: Icon(Icons.school_rounded, size: 40, color: cs.onPrimaryContainer),
               ),
               const SizedBox(height: 20),
-              const Text('SchoolYou 73', style: TextStyle(fontSize: 32, fontWeight: FontWeight.bold)),
+              const Text('YouSchool', style: TextStyle(fontSize: 32, fontWeight: FontWeight.bold)),
               const SizedBox(height: 6),
               Text(
                 'Ульяновская область • Электронный дневник в стиле Material Design 3',
@@ -96,7 +98,7 @@ class _EsiaWebViewScreenState extends State<EsiaWebViewScreen> {
   @override
   void initState() {
     super.initState();
-    final url = 'https://' + 'sgo.' + 'cit73.ru/';
+    final url = 'https://' + 'sgo.' + 'cit73.ru/authorize/login';
     _controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setNavigationDelegate(
@@ -109,26 +111,56 @@ class _EsiaWebViewScreenState extends State<EsiaWebViewScreen> {
                 !currentUrl.contains('esia') &&
                 !currentUrl.contains('authorize') &&
                 !currentUrl.contains('login')) {
-              final rawCookies = await _controller.runJavaScriptReturningResult('document.cookie');
-              final cookieStr = rawCookies.toString().replaceAll('"', '');
-              if (cookieStr.isNotEmpty) {
-                _completed = true;
-                SgoApi.webCookies = cookieStr;
-                final prefs = await SharedPreferences.getInstance();
-                await prefs.setString('sgo_cookies', cookieStr);
-                if (!mounted) return;
-                HapticFeedback.mediumImpact();
-                Navigator.pushAndRemoveUntil(
-                  context,
-                  MaterialPageRoute(builder: (_) => const PinScreen(isSetup: true)),
-                  (_) => false,
-                );
-              }
+              await _grabDiaryFromWebView();
             }
           },
         ),
       )
       ..loadRequest(Uri.parse(url));
+  }
+
+  Future<void> _grabDiaryFromWebView() async {
+    try {
+      final now = DateTime.now();
+      final monday = now.subtract(Duration(days: now.weekday - 1));
+      final sunday = monday.add(const Duration(days: 6));
+      String fmt(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+      final js = '''
+        (async function() {
+          try {
+            const initRes = await fetch('/webapi/student/diary/init', { credentials: 'include' });
+            if (!initRes.ok) return '';
+            const initData = await initRes.json();
+            const st = initData.students && initData.students[0];
+            if (!st) return '';
+            const dRes = await fetch('/webapi/student/diary?studentId=' + st.studentId + '&weekStart=${fmt(monday)}&weekEnd=${fmt(sunday)}&withLaAssigns=true', { credentials: 'include' });
+            const dText = await dRes.text();
+            return JSON.stringify({ name: st.nickName || 'Ученик', diary: dText });
+          } catch (e) {
+            return '';
+          }
+        })();
+      ''';
+
+      final raw = await _controller.runJavaScriptReturningResult(js);
+      var str = raw.toString();
+      if (str.startsWith('"') && str.endsWith('"')) {
+        str = json.decode(str);
+      }
+      if (str.isNotEmpty) {
+        final parsed = json.decode(str);
+        _completed = true;
+        await SgoApi.saveSessionData(parsed['name'] ?? 'Ученик', parsed['diary'] ?? '');
+        if (!mounted) return;
+        HapticFeedback.mediumImpact();
+        Navigator.pushAndRemoveUntil(
+          context,
+          MaterialPageRoute(builder: (_) => const PinScreen(isSetup: true)),
+          (_) => false,
+        );
+      }
+    } catch (_) {}
   }
 
   @override

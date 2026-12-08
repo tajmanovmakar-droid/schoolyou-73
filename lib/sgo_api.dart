@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:io';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class LessonItem {
@@ -34,54 +33,30 @@ class DiaryPayload {
 
 class SgoApi {
   static final String host = 'https://' + 'sgo.' + 'cit73.ru';
-  static String? accessToken;
-  static String webCookies = '';
-  static int? studentId;
-  static List<Cookie> cookies = [];
+  static String rawDiaryJson = '';
+  static String studentNameCache = 'Ученик';
 
-  static HttpClient _client() => HttpClient()..badCertificateCallback = (c, h, p) => true;
+  static Future<void> saveSessionData(String name, String diaryJson) async {
+    studentNameCache = name;
+    rawDiaryJson = diaryJson;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('student_name', name);
+    await prefs.setString('diary_json', diaryJson);
+  }
 
-  static Future<DiaryPayload?> fetchRealDiary() async {
+  static Future<DiaryPayload?> parseSavedDiary() async {
     try {
-      if (webCookies.isEmpty) {
+      if (rawDiaryJson.isEmpty) {
         final prefs = await SharedPreferences.getInstance();
-        webCookies = prefs.getString('sgo_cookies') ?? '';
+        rawDiaryJson = prefs.getString('diary_json') ?? '';
+        studentNameCache = prefs.getString('student_name') ?? 'Ученик';
       }
-      if (webCookies.isEmpty && accessToken == null) return null;
+      if (rawDiaryJson.isEmpty) return null;
 
-      final c = _client();
-      final initReq = await c.getUrl(Uri.parse('$host/webapi/student/diary/init'));
-      if (webCookies.isNotEmpty) initReq.headers.add('Cookie', webCookies);
-      if (accessToken != null) initReq.headers.add('at', accessToken!);
-      initReq.headers.add('User-Agent', 'Mozilla/5.0 (Linux; Android 14)');
-
-      final initRes = await initReq.close().timeout(const Duration(seconds: 10));
-      if (initRes.statusCode != 200) return null;
-      final initJson = json.decode(await initRes.transform(utf8.decoder).join());
-
-      final students = initJson['students'] as List? ?? [];
-      if (students.isEmpty) return null;
-
-      final st = students.first;
-      studentId = st['studentId'];
-      final studentName = st['nickName']?.toString() ?? 'Ученик 73';
-
+      final dJson = json.decode(rawDiaryJson) as Map<String, dynamic>;
       final now = DateTime.now();
-      final monday = now.subtract(Duration(days: now.weekday - 1));
-      final sunday = monday.add(const Duration(days: 6));
-      String fmt(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+      final todayStr = '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
 
-      final diaryUrl = '$host/webapi/student/diary?studentId=$studentId&weekStart=${fmt(monday)}&weekEnd=${fmt(sunday)}&withLaAssigns=true';
-      final dReq = await c.getUrl(Uri.parse(diaryUrl));
-      if (webCookies.isNotEmpty) dReq.headers.add('Cookie', webCookies);
-      if (accessToken != null) dReq.headers.add('at', accessToken!);
-      dReq.headers.add('User-Agent', 'Mozilla/5.0 (Linux; Android 14)');
-
-      final dRes = await dReq.close().timeout(const Duration(seconds: 10));
-      if (dRes.statusCode != 200) return null;
-      final dJson = json.decode(await dRes.transform(utf8.decoder).join());
-
-      final todayStr = fmt(now);
       final weekDays = dJson['weekDays'] as List? ?? [];
       List<LessonItem> todayLessons = [];
       List<int> allMarks = [];
@@ -120,7 +95,7 @@ class SgoApi {
       }
 
       return DiaryPayload(
-        studentName: studentName,
+        studentName: studentNameCache,
         todayLessons: todayLessons,
         allMarks: allMarks.isEmpty ? List<int>.of([5, 4, 5]) : allMarks,
       );
