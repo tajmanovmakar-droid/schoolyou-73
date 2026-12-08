@@ -224,7 +224,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('YouSchool 2.0', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 20)),
+            const Text('YOUSchool', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 20)),
             Text(_studentName, style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
           ],
         ),
