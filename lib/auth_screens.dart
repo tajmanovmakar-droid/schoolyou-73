@@ -146,7 +146,9 @@ class _EsiaWebViewScreenState extends State<EsiaWebViewScreen> {
             final data = json.decode(msg.message);
             if (data['type'] == 'init' && data['name'] != null) {
               _studentName = data['name'].toString();
-              setState(() => _status = 'Профиль: $_studentName • Загружаем весь триместр...');
+              setState(() => _status = 'Профиль: $_studentName • Листаем недели триместра...');
+            } else if (data['type'] == 'status' && data['text'] != null) {
+              setState(() => _status = data['text'].toString());
             } else if (data['type'] == 'full' && data['body'] != null) {
               _completed = true;
               await SgoApi.saveSessionData(_studentName, data['body'].toString());
@@ -179,76 +181,38 @@ class _EsiaWebViewScreenState extends State<EsiaWebViewScreen> {
   Future<void> _injectSniffer() async {
     const js = '''
       (function() {
-        if (window.__ysXhrPro) return;
-        window.__ysXhrPro = true;
-        window.__ysHeaders = {};
+        if (window.__ysDomWalk) return;
+        window.__ysDomWalk = true;
+        window.__ysCollected = [];
 
-        const origSetHeader = XMLHttpRequest.prototype.setRequestHeader;
-        XMLHttpRequest.prototype.setRequestHeader = function(k, v) {
-          if (!this.__ysSkip) window.__ysHeaders[k] = v;
-          return origSetHeader.apply(this, arguments);
-        };
-
-        function xhrGet(url, hdrs) {
-          return new Promise(resolve => {
-            try {
-              const x = new XMLHttpRequest();
-              x.__ysSkip = true;
-              x.open('GET', url, true);
-              x.withCredentials = true;
-              for (const k in hdrs) {
-                try { origSetHeader.call(x, k, hdrs[k]); } catch(_) {}
-              }
-              x.onload = () => {
-                if (x.status === 200) {
-                  try { resolve(JSON.parse(x.responseText)); } catch(_) { resolve(null); }
-                } else resolve(null);
-              };
-              x.onerror = () => resolve(null);
-              x.send();
-            } catch(_) { resolve(null); }
-          });
+        function finishAll() {
+          if (window.__ysDone) return;
+          window.__ysDone = true;
+          const seen = new Set();
+          const uniqueDays = [];
+          for (const d of window.__ysCollected) {
+            if (d && d.date && !seen.has(d.date)) {
+              seen.add(d.date);
+              uniqueDays.push(d);
+            }
+          }
+          uniqueDays.sort((a, b) => a.date.localeCompare(b.date));
+          YouSchoolBridge.postMessage(JSON.stringify({ type: 'full', body: JSON.stringify({ weekDays: uniqueDays }) }));
         }
 
-        async function collectTrimester(fallbackText, urlStr) {
-          try {
-            const u = new URL(urlStr, location.origin);
-            const stId = u.searchParams.get('studentId');
-            if (!stId) {
-              YouSchoolBridge.postMessage(JSON.stringify({ type: 'full', body: fallbackText }));
-              return;
+        async function walkWeeks() {
+          for (let step = 1; step <= 6; step++) {
+            await new Promise(r => setTimeout(r, 650));
+            const prevBtn = document.querySelector('button[title*="Предыдущ"], button[aria-label*="Предыдущ"], .fc-prev-button, button.btn-prev, [class*="prev"]');
+            if (prevBtn) {
+              YouSchoolBridge.postMessage(JSON.stringify({ type: 'status', text: 'Собираем оценки за триместр: неделя ' + step + ' из 6...' }));
+              prevBtn.click();
+            } else {
+              break;
             }
-            const fmt = d => d.toISOString().slice(0, 10);
-            const now = new Date();
-            const hdrs = Object.assign({}, window.__ysHeaders);
-            const tasks = [];
-
-            for (let offset = -49; offset <= 21; offset += 7) {
-              const s = new Date(now.getTime() + offset * 24 * 3600 * 1000);
-              const e = new Date(s.getTime() + 6 * 24 * 3600 * 1000);
-              tasks.push(xhrGet('/webapi/student/diary?studentId=' + stId + '&weekStart=' + fmt(s) + '&weekEnd=' + fmt(e) + '&withLaAssigns=true', hdrs));
-            }
-
-            const results = await Promise.all(tasks);
-            let allDays = [];
-            for (const j of results) {
-              if (j && j.weekDays) allDays = allDays.concat(j.weekDays);
-            }
-
-            const seen = new Set();
-            const uniqueDays = [];
-            for (const d of allDays) {
-              if (d && d.date && !seen.has(d.date)) {
-                seen.add(d.date);
-                uniqueDays.push(d);
-              }
-            }
-            uniqueDays.sort((a, b) => a.date.localeCompare(b.date));
-            const payload = uniqueDays.length > 0 ? JSON.stringify({ weekDays: uniqueDays }) : fallbackText;
-            YouSchoolBridge.postMessage(JSON.stringify({ type: 'full', body: payload }));
-          } catch (e) {
-            YouSchoolBridge.postMessage(JSON.stringify({ type: 'full', body: fallbackText }));
           }
+          await new Promise(r => setTimeout(r, 700));
+          finishAll();
         }
 
         const origOpen = XMLHttpRequest.prototype.open;
@@ -258,21 +222,23 @@ class _EsiaWebViewScreenState extends State<EsiaWebViewScreen> {
           return origOpen.apply(this, arguments);
         };
         XMLHttpRequest.prototype.send = function() {
-          if (!this.__ysSkip) {
-            this.addEventListener('load', function() {
-              try {
-                if (this.__ysUrl.includes('/webapi/student/diary/init')) {
-                  const j = JSON.parse(this.responseText);
-                  const name = j.students && j.students[0] && j.students[0].nickName;
-                  if (name) YouSchoolBridge.postMessage(JSON.stringify({ type: 'init', name: name }));
+          this.addEventListener('load', function() {
+            try {
+              if (this.__ysUrl.includes('/webapi/student/diary/init')) {
+                const j = JSON.parse(this.responseText);
+                const name = j.students && j.students[0] && j.students[0].nickName;
+                if (name) YouSchoolBridge.postMessage(JSON.stringify({ type: 'init', name: name }));
+              }
+              if (this.__ysUrl.includes('/webapi/student/diary?')) {
+                const j = JSON.parse(this.responseText);
+                if (j && j.weekDays) window.__ysCollected = window.__ysCollected.concat(j.weekDays);
+                if (!window.__ysWalking) {
+                  window.__ysWalking = true;
+                  walkWeeks();
                 }
-                if (this.__ysUrl.includes('/webapi/student/diary?') && !window.__ysCaught) {
-                  window.__ysCaught = true;
-                  collectTrimester(this.responseText, this.__ysUrl);
-                }
-              } catch (e) {}
-            });
-          }
+              }
+            } catch (e) {}
+          });
           return origSend.apply(this, arguments);
         };
       })();

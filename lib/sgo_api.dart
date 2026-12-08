@@ -133,7 +133,7 @@ class SgoApi {
           final assigns = l['assignments'] as List? ?? [];
           List<String> hwParts = [];
           String topicStr = l['topic']?.toString() ?? '';
-          String teacherStr = l['teacher']?['name']?.toString() ?? '';
+          String teacherStr = (l['teacher'] is Map ? l['teacher']['name'] : l['teacher'])?.toString() ?? l['teacherName']?.toString() ?? '';
           MarkDetail? foundMark;
 
           for (var a in assigns) {
