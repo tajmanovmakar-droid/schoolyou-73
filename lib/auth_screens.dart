@@ -146,7 +146,7 @@ class _EsiaWebViewScreenState extends State<EsiaWebViewScreen> {
             final data = json.decode(msg.message);
             if (data['type'] == 'init' && data['name'] != null) {
               _studentName = data['name'].toString();
-              setState(() => _status = 'Профиль: $_studentName • Грузим оценки триместра...');
+              setState(() => _status = 'Профиль: $_studentName • Загружаем весь триместр...');
             } else if (data['type'] == 'full' && data['body'] != null) {
               _completed = true;
               await SgoApi.saveSessionData(_studentName, data['body'].toString());
@@ -179,15 +179,36 @@ class _EsiaWebViewScreenState extends State<EsiaWebViewScreen> {
   Future<void> _injectSniffer() async {
     const js = '''
       (function() {
-        if (window.__ysHookedFinal) return;
-        window.__ysHookedFinal = true;
+        if (window.__ysXhrPro) return;
+        window.__ysXhrPro = true;
         window.__ysHeaders = {};
 
         const origSetHeader = XMLHttpRequest.prototype.setRequestHeader;
         XMLHttpRequest.prototype.setRequestHeader = function(k, v) {
-          window.__ysHeaders[k] = v;
+          if (!this.__ysSkip) window.__ysHeaders[k] = v;
           return origSetHeader.apply(this, arguments);
         };
+
+        function xhrGet(url, hdrs) {
+          return new Promise(resolve => {
+            try {
+              const x = new XMLHttpRequest();
+              x.__ysSkip = true;
+              x.open('GET', url, true);
+              x.withCredentials = true;
+              for (const k in hdrs) {
+                try { origSetHeader.call(x, k, hdrs[k]); } catch(_) {}
+              }
+              x.onload = () => {
+                if (x.status === 200) {
+                  try { resolve(JSON.parse(x.responseText)); } catch(_) { resolve(null); }
+                } else resolve(null);
+              };
+              x.onerror = () => resolve(null);
+              x.send();
+            } catch(_) { resolve(null); }
+          });
+        }
 
         async function collectTrimester(fallbackText, urlStr) {
           try {
@@ -199,21 +220,19 @@ class _EsiaWebViewScreenState extends State<EsiaWebViewScreen> {
             }
             const fmt = d => d.toISOString().slice(0, 10);
             const now = new Date();
-            let allDays = [];
             const hdrs = Object.assign({}, window.__ysHeaders);
+            const tasks = [];
 
-            // Забираем 8 недель назад (весь 2-й триместр) и 4 недели вперёд с заголовком at
-            for (let offset = -56; offset <= 28; offset += 7) {
+            for (let offset = -49; offset <= 21; offset += 7) {
               const s = new Date(now.getTime() + offset * 24 * 3600 * 1000);
               const e = new Date(s.getTime() + 6 * 24 * 3600 * 1000);
-              const r = await fetch('/webapi/student/diary?studentId=' + stId + '&weekStart=' + fmt(s) + '&weekEnd=' + fmt(e) + '&withLaAssigns=true', {
-                credentials: 'include',
-                headers: hdrs
-              });
-              if (r.ok) {
-                const j = await r.json();
-                if (j.weekDays) allDays = allDays.concat(j.weekDays);
-              }
+              tasks.push(xhrGet('/webapi/student/diary?studentId=' + stId + '&weekStart=' + fmt(s) + '&weekEnd=' + fmt(e) + '&withLaAssigns=true', hdrs));
+            }
+
+            const results = await Promise.all(tasks);
+            let allDays = [];
+            for (const j of results) {
+              if (j && j.weekDays) allDays = allDays.concat(j.weekDays);
             }
 
             const seen = new Set();
@@ -239,19 +258,21 @@ class _EsiaWebViewScreenState extends State<EsiaWebViewScreen> {
           return origOpen.apply(this, arguments);
         };
         XMLHttpRequest.prototype.send = function() {
-          this.addEventListener('load', function() {
-            try {
-              if (this.__ysUrl.includes('/webapi/student/diary/init')) {
-                const j = JSON.parse(this.responseText);
-                const name = j.students && j.students[0] && j.students[0].nickName;
-                if (name) YouSchoolBridge.postMessage(JSON.stringify({ type: 'init', name: name }));
-              }
-              if (this.__ysUrl.includes('/webapi/student/diary?') && !window.__ysCaught) {
-                window.__ysCaught = true;
-                collectTrimester(this.responseText, this.__ysUrl);
-              }
-            } catch (e) {}
-          });
+          if (!this.__ysSkip) {
+            this.addEventListener('load', function() {
+              try {
+                if (this.__ysUrl.includes('/webapi/student/diary/init')) {
+                  const j = JSON.parse(this.responseText);
+                  const name = j.students && j.students[0] && j.students[0].nickName;
+                  if (name) YouSchoolBridge.postMessage(JSON.stringify({ type: 'init', name: name }));
+                }
+                if (this.__ysUrl.includes('/webapi/student/diary?') && !window.__ysCaught) {
+                  window.__ysCaught = true;
+                  collectTrimester(this.responseText, this.__ysUrl);
+                }
+              } catch (e) {}
+            });
+          }
           return origSend.apply(this, arguments);
         };
       })();
