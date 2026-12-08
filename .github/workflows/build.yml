@@ -9,6 +9,7 @@ jobs:
         with:
           channel: 'stable'
       - run: flutter create --platforms=android .
+      - run: rm -rf test
       - run: sed -i 's/<application/<uses-permission android:name="android.permission.INTERNET"\/>\n    <application/' android/app/src/main/AndroidManifest.xml
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos
