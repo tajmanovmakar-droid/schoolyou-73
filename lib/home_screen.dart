@@ -1,3 +1,4 @@
+import 'lesson_detail_screen.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
@@ -680,24 +681,14 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
           openColor: cs.surface,
           closedElevation: 0,
           closedShape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-          openBuilder: (_, __) => Scaffold(
-            appBar: AppBar(title: Text(lesson.subject)),
-            body: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('${lesson.time} ${lesson.room.isNotEmpty ? "• Каб. ${lesson.room}" : ""}', style: TextStyle(color: cs.primary, fontWeight: FontWeight.w600)),
-                  const SizedBox(height: 16),
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(20),
-                    decoration: BoxDecoration(color: cs.surfaceContainerLow, borderRadius: BorderRadius.circular(24)),
-                    child: Text(lesson.homework, style: const TextStyle(fontSize: 16, height: 1.5)),
-                  ),
-                ],
-              ),
-            ),
+          openBuilder: (_, __) => LessonDetailScreen(
+            lesson: lesson,
+            dayTitle: _days[_selectedDayIdx.clamp(0, _days.length - 1)].label,
+            initialNote: note,
+            isDone: isDone,
+            godMode: _godMode,
+            onToggleDone: () => _toggleDone(lesson.uid),
+            onSaveNote: (val) => _saveNote(lesson.uid, val),
           ),
           closedBuilder: (_, open) => ListTile(
             contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
