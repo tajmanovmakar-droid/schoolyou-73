@@ -19,20 +19,27 @@ class LessonItem {
   });
 }
 
+class DaySchedule {
+  final String label;
+  final String dateIso;
+  final List<LessonItem> lessons;
+
+  DaySchedule({required this.label, required this.dateIso, required this.lessons});
+}
+
 class DiaryPayload {
   final String studentName;
-  final List<LessonItem> todayLessons;
+  final List<DaySchedule> days;
   final List<int> allMarks;
 
   DiaryPayload({
     required this.studentName,
-    required this.todayLessons,
+    required this.days,
     required this.allMarks,
   });
 }
 
 class SgoApi {
-  static final String host = 'https://' + 'sgo.' + 'cit73.ru';
   static String rawDiaryJson = '';
   static String studentNameCache = 'Ученик';
 
@@ -54,16 +61,18 @@ class SgoApi {
       if (rawDiaryJson.isEmpty) return null;
 
       final dJson = json.decode(rawDiaryJson) as Map<String, dynamic>;
-      final now = DateTime.now();
-      final todayStr = '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
-
       final weekDays = dJson['weekDays'] as List? ?? [];
-      List<LessonItem> todayLessons = [];
+      const dayNames = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+
+      List<DaySchedule> days = [];
       List<int> allMarks = [];
 
-      for (var day in weekDays) {
+      for (int idx = 0; idx < weekDays.length; idx++) {
+        final day = weekDays[idx];
         final dateStr = (day['date'] ?? '').toString();
         final lessons = day['lessons'] as List? ?? [];
+        List<LessonItem> dayItems = [];
+
         for (var l in lessons) {
           final assigns = l['assignments'] as List? ?? [];
           List<String> hwParts = [];
@@ -80,23 +89,24 @@ class SgoApi {
             }
           }
 
-          if (dateStr.startsWith(todayStr) || todayLessons.isEmpty) {
-            todayLessons.add(LessonItem(
-              num: l['number'] ?? (todayLessons.length + 1),
-              subject: l['subjectName']?.toString() ?? 'Предмет',
-              time: '${l['startTime'] ?? ''} – ${l['endTime'] ?? ''}',
-              room: l['room']?.toString() ?? '',
-              homework: hwParts.isEmpty ? 'Домашнее задание не указано' : hwParts.join('\n'),
-              mark: dayMark,
-            ));
-          }
+          dayItems.add(LessonItem(
+            num: l['number'] ?? (dayItems.length + 1),
+            subject: l['subjectName']?.toString() ?? 'Предмет',
+            time: '${l['startTime'] ?? ''} – ${l['endTime'] ?? ''}',
+            room: l['room']?.toString() ?? '',
+            homework: hwParts.isEmpty ? 'Домашнее задание не указано' : hwParts.join('\n'),
+            mark: dayMark,
+          ));
         }
-        if (dateStr.startsWith(todayStr) && todayLessons.isNotEmpty) break;
+
+        final dt = DateTime.tryParse(dateStr);
+        final label = dt != null ? '${dayNames[dt.weekday - 1]}, ${dt.day}' : 'День ${idx + 1}';
+        days.add(DaySchedule(label: label, dateIso: dateStr, lessons: dayItems));
       }
 
       return DiaryPayload(
         studentName: studentNameCache,
-        todayLessons: todayLessons,
+        days: days,
         allMarks: allMarks.isEmpty ? List<int>.of([5, 4, 5]) : allMarks,
       );
     } catch (_) {

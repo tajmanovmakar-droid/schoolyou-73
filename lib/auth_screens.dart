@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -94,6 +95,7 @@ class _EsiaWebViewScreenState extends State<EsiaWebViewScreen> {
   late final WebViewController _controller;
   bool _isLoading = true;
   bool _completed = false;
+  Timer? _pollTimer;
 
   @override
   void initState() {
@@ -104,22 +106,23 @@ class _EsiaWebViewScreenState extends State<EsiaWebViewScreen> {
       ..setNavigationDelegate(
         NavigationDelegate(
           onPageStarted: (_) => setState(() => _isLoading = true),
-          onPageFinished: (currentUrl) async {
-            setState(() => _isLoading = false);
-            if (_completed) return;
-            if (currentUrl.contains('cit73.ru') &&
-                !currentUrl.contains('esia') &&
-                !currentUrl.contains('authorize') &&
-                !currentUrl.contains('login')) {
-              await _grabDiaryFromWebView();
-            }
-          },
+          onPageFinished: (_) => setState(() => _isLoading = false),
         ),
       )
       ..loadRequest(Uri.parse(url));
+
+    _pollTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!_completed) _tryGrabDiary();
+    });
   }
 
-  Future<void> _grabDiaryFromWebView() async {
+  @override
+  void dispose() {
+    _pollTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _tryGrabDiary() async {
     try {
       final now = DateTime.now();
       final monday = now.subtract(Duration(days: now.weekday - 1));
@@ -129,12 +132,16 @@ class _EsiaWebViewScreenState extends State<EsiaWebViewScreen> {
       final js = '''
         (async function() {
           try {
-            const initRes = await fetch('/webapi/student/diary/init', { credentials: 'include' });
+            if (!location.hostname.includes('cit73.ru')) return '';
+            const at = sessionStorage.getItem('at') || localStorage.getItem('at') || '';
+            const headers = at ? { 'at': at } : {};
+            const initRes = await fetch('/webapi/student/diary/init', { credentials: 'include', headers });
             if (!initRes.ok) return '';
             const initData = await initRes.json();
             const st = initData.students && initData.students[0];
             if (!st) return '';
-            const dRes = await fetch('/webapi/student/diary?studentId=' + st.studentId + '&weekStart=${fmt(monday)}&weekEnd=${fmt(sunday)}&withLaAssigns=true', { credentials: 'include' });
+            const dRes = await fetch('/webapi/student/diary?studentId=' + st.studentId + '&weekStart=${fmt(monday)}&weekEnd=${fmt(sunday)}&withLaAssigns=true', { credentials: 'include', headers });
+            if (!dRes.ok) return '';
             const dText = await dRes.text();
             return JSON.stringify({ name: st.nickName || 'Ученик', diary: dText });
           } catch (e) {
@@ -148,9 +155,10 @@ class _EsiaWebViewScreenState extends State<EsiaWebViewScreen> {
       if (str.startsWith('"') && str.endsWith('"')) {
         str = json.decode(str);
       }
-      if (str.isNotEmpty) {
+      if (str.isNotEmpty && str.contains('"diary"')) {
         final parsed = json.decode(str);
         _completed = true;
+        _pollTimer?.cancel();
         await SgoApi.saveSessionData(parsed['name'] ?? 'Ученик', parsed['diary'] ?? '');
         if (!mounted) return;
         HapticFeedback.mediumImpact();

@@ -13,18 +13,21 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateMixin {
+class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   int _tab = 0;
+  int _selectedDayIdx = 0;
   late AnimationController _gearCtrl;
+  late AnimationController _themeIconCtrl;
   bool _loadingDiary = true;
   String _studentName = 'Ученик';
-  List<LessonItem> _lessons = [];
+  List<DaySchedule> _days = [];
   List<int> _grades = List<int>.of([5, 4, 4]);
 
   @override
   void initState() {
     super.initState();
-    _gearCtrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 450));
+    _gearCtrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 500));
+    _themeIconCtrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 650));
     _loadRealData();
   }
 
@@ -34,8 +37,10 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
     setState(() {
       if (payload != null) {
         _studentName = payload.studentName;
-        _lessons = payload.todayLessons;
+        _days = payload.days;
         _grades = List<int>.of(payload.allMarks);
+        final todayIdx = DateTime.now().weekday - 1;
+        if (todayIdx >= 0 && todayIdx < _days.length) _selectedDayIdx = todayIdx;
       }
       _loadingDiary = false;
     });
@@ -44,6 +49,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
   @override
   void dispose() {
     _gearCtrl.dispose();
+    _themeIconCtrl.dispose();
     super.dispose();
   }
 
@@ -99,7 +105,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
               onTap: () async {
                 final prefs = await SharedPreferences.getInstance();
                 await prefs.remove('user_pin');
-                await prefs.remove('sgo_cookies');
+                await prefs.remove('diary_json');
                 SgoApi.rawDiaryJson = '';
                 if (!mounted) return;
                 Navigator.pop(ctx);
@@ -127,40 +133,42 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
           ],
         ),
         actions: [
-          IconButton(
-            onPressed: () {
-              setState(() => _loadingDiary = true);
-              _loadRealData();
-            },
-            icon: const Icon(Icons.refresh_rounded),
-          ),
           GestureDetector(
             onTapDown: (details) {
               HapticFeedback.lightImpact();
+              _themeIconCtrl.forward(from: 0.0);
               themeCtrl.toggleTheme(details.globalPosition);
             },
             child: Padding(
               padding: const EdgeInsets.all(10),
-              child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 500),
-                transitionBuilder: (child, anim) {
-                  return RotationTransition(
-                    turns: Tween(begin: isDark ? 0.85 : 0.0, end: 1.0)
-                        .animate(CurvedAnimation(parent: anim, curve: Curves.elasticOut)),
-                    child: ScaleTransition(scale: anim, child: child),
-                  );
+              child: AnimatedBuilder(
+                animation: _themeIconCtrl,
+                builder: (_, __) {
+                  final t = _themeIconCtrl.value;
+                  if (isDark) {
+                    final jump = -10.0 * (4 * t * (1 - t));
+                    return Transform.translate(
+                      offset: Offset(0, jump),
+                      child: Transform.rotate(
+                        angle: 0.35 * (4 * t * (1 - t)),
+                        child: const Icon(Icons.dark_mode_rounded),
+                      ),
+                    );
+                  } else {
+                    final curve = Curves.easeOutBack.transform(t.clamp(0.0, 1.0));
+                    return Transform.rotate(
+                      angle: curve * 6.28318,
+                      child: const Icon(Icons.light_mode_rounded),
+                    );
+                  }
                 },
-                child: Icon(
-                  isDark ? Icons.dark_mode_rounded : Icons.light_mode_rounded,
-                  key: ValueKey(isDark),
-                ),
               ),
             ),
           ),
           IconButton(
             onPressed: _openSettings,
             icon: RotationTransition(
-              turns: Tween(begin: 0.0, end: 0.5).animate(CurvedAnimation(parent: _gearCtrl, curve: Curves.easeOutBack)),
+              turns: Tween(begin: 0.0, end: 1.0).animate(CurvedAnimation(parent: _gearCtrl, curve: Curves.easeOutBack)),
               child: const Icon(Icons.settings_rounded),
             ),
           ),
@@ -180,7 +188,7 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
           setState(() => _tab = i);
         },
         destinations: const [
-          NavigationDestination(icon: Icon(Icons.dashboard_outlined), selectedIcon: Icon(Icons.dashboard_rounded), label: 'Сегодня'),
+          NavigationDestination(icon: Icon(Icons.dashboard_outlined), selectedIcon: Icon(Icons.dashboard_rounded), label: 'Дневник'),
           NavigationDestination(icon: Icon(Icons.calculate_outlined), selectedIcon: Icon(Icons.calculate_rounded), label: 'Оценки'),
         ],
       ),
@@ -188,88 +196,124 @@ class _HomeScreenState extends State<HomeScreen> with SingleTickerProviderStateM
   }
 
   Widget _buildToday(ColorScheme cs) {
-    if (_lessons.isEmpty) {
+    if (_days.isEmpty) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
-          child: Text(
-            'Расписание на сегодня пока пустое или сессия истекла.\nНажми обновить сверху или перезайди через настройки.',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: cs.onSurfaceVariant, fontSize: 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('Сессия не загрузилась. Нажми кнопку ниже, чтобы заново войти через Госуслуги:', textAlign: TextAlign.center),
+              const SizedBox(height: 16),
+              FilledButton(
+                onPressed: () => Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const LoginScreen())),
+                child: const Text('Войти заново'),
+              ),
+            ],
           ),
         ),
       );
     }
 
-    final first = _lessons.first;
+    final currentDay = _days[_selectedDayIdx.clamp(0, _days.length - 1)];
+    final lessons = currentDay.lessons;
+
     return ListView(
       padding: const EdgeInsets.all(18),
       children: [
-        Container(
-          padding: const EdgeInsets.all(22),
-          decoration: BoxDecoration(color: cs.primaryContainer, borderRadius: BorderRadius.circular(28)),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Ближайший урок • ${first.time} ${first.room.isNotEmpty ? "• Каб. ${first.room}" : ""}',
-                  style: TextStyle(color: cs.onPrimaryContainer, fontWeight: FontWeight.w600)),
-              const SizedBox(height: 6),
-              Text(first.subject, style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold, color: cs.onPrimaryContainer)),
-              const SizedBox(height: 10),
-              Text(first.homework, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: cs.onPrimaryContainer)),
-            ],
+        SizedBox(
+          height: 44,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: _days.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 8),
+            itemBuilder: (_, idx) {
+              final sel = idx == _selectedDayIdx;
+              return ChoiceChip(
+                label: Text(_days[idx].label, style: TextStyle(fontWeight: sel ? FontWeight.bold : FontWeight.normal)),
+                selected: sel,
+                onSelected: (_) {
+                  HapticFeedback.selectionClick();
+                  setState(() => _selectedDayIdx = idx);
+                },
+              );
+            },
           ),
         ),
-        const SizedBox(height: 18),
-        for (int i = 0; i < _lessons.length; i++)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: OpenContainer(
-              transitionDuration: const Duration(milliseconds: 520),
-              transitionType: ContainerTransitionType.fadeThrough,
-              closedColor: cs.surfaceContainerLow,
-              openColor: cs.surface,
-              closedElevation: 0,
-              closedShape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-              openBuilder: (_, __) => Scaffold(
-                appBar: AppBar(title: Text(_lessons[i].subject)),
-                body: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('${_lessons[i].time} • Каб. ${_lessons[i].room}',
-                          style: TextStyle(color: cs.primary, fontWeight: FontWeight.w600)),
-                      const SizedBox(height: 16),
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(20),
-                        decoration: BoxDecoration(color: cs.surfaceContainerLow, borderRadius: BorderRadius.circular(24)),
-                        child: Text(_lessons[i].homework, style: const TextStyle(fontSize: 18, height: 1.5)),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              closedBuilder: (_, open) => ListTile(
-                contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
-                leading: CircleAvatar(backgroundColor: cs.secondaryContainer, child: Text('${_lessons[i].num}')),
-                title: Text(_lessons[i].subject, style: const TextStyle(fontWeight: FontWeight.bold)),
-                subtitle: Text(_lessons[i].homework, maxLines: 1, overflow: TextOverflow.ellipsis),
-                trailing: _lessons[i].mark.isNotEmpty
-                    ? Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                        decoration: BoxDecoration(color: cs.tertiaryContainer, borderRadius: BorderRadius.circular(14)),
-                        child: Text(_lessons[i].mark, style: TextStyle(fontWeight: FontWeight.bold, color: cs.onTertiaryContainer)),
-                      )
-                    : const Icon(Icons.chevron_right_rounded),
-                onTap: () {
-                  HapticFeedback.lightImpact();
-                  open();
-                },
-              ),
+        const SizedBox(height: 16),
+        if (lessons.isEmpty)
+          Container(
+            padding: const EdgeInsets.all(28),
+            decoration: BoxDecoration(color: cs.surfaceContainerLow, borderRadius: BorderRadius.circular(28)),
+            child: const Center(child: Text('В этот день уроков нет', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500))),
+          )
+        else ...[
+          Container(
+            padding: const EdgeInsets.all(22),
+            decoration: BoxDecoration(color: cs.primaryContainer, borderRadius: BorderRadius.circular(28)),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Первый урок • ${lessons.first.time} ${lessons.first.room.isNotEmpty ? "• Каб. ${lessons.first.room}" : ""}',
+                    style: TextStyle(color: cs.onPrimaryContainer, fontWeight: FontWeight.w600)),
+                const SizedBox(height: 6),
+                Text(lessons.first.subject, style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold, color: cs.onPrimaryContainer)),
+                const SizedBox(height: 8),
+                Text(lessons.first.homework, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: cs.onPrimaryContainer)),
+              ],
             ),
           ),
+          const SizedBox(height: 16),
+          for (int i = 0; i < lessons.length; i++)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: OpenContainer(
+                transitionDuration: const Duration(milliseconds: 580),
+                transitionType: ContainerTransitionType.fadeThrough,
+                closedColor: cs.surfaceContainerLow,
+                openColor: cs.surface,
+                closedElevation: 0,
+                closedShape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+                openBuilder: (_, __) => Scaffold(
+                  appBar: AppBar(title: Text(lessons[i].subject)),
+                  body: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('${lessons[i].time} • Каб. ${lessons[i].room}',
+                            style: TextStyle(color: cs.primary, fontWeight: FontWeight.w600)),
+                        const SizedBox(height: 16),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(20),
+                          decoration: BoxDecoration(color: cs.surfaceContainerLow, borderRadius: BorderRadius.circular(24)),
+                          child: Text(lessons[i].homework, style: const TextStyle(fontSize: 18, height: 1.5)),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                closedBuilder: (_, open) => ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+                  leading: CircleAvatar(backgroundColor: cs.secondaryContainer, child: Text('${lessons[i].num}')),
+                  title: Text(lessons[i].subject, style: const TextStyle(fontWeight: FontWeight.bold)),
+                  subtitle: Text(lessons[i].homework, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  trailing: lessons[i].mark.isNotEmpty
+                      ? Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                          decoration: BoxDecoration(color: cs.tertiaryContainer, borderRadius: BorderRadius.circular(14)),
+                          child: Text(lessons[i].mark, style: TextStyle(fontWeight: FontWeight.bold, color: cs.onTertiaryContainer)),
+                        )
+                      : const Icon(Icons.chevron_right_rounded),
+                  onTap: () {
+                    HapticFeedback.lightImpact();
+                    open();
+                  },
+                ),
+              ),
+            ),
+        ],
       ],
     );
   }
