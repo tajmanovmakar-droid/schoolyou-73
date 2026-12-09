@@ -762,7 +762,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
             ],
           ),
         ),
-        for (int idx = 0; idx < _subjectGrades.length; idx++)
+        Padding(padding: const EdgeInsets.only(bottom: 12), child: Row(children: [ChoiceChip(label: const Text("Все предметы"), selected: !_onlyNeedBoost, onSelected: (_) => setState(() => _onlyNeedBoost = false)), const SizedBox(width: 8), ChoiceChip(label: const Text("Где подтянуть"), selected: _onlyNeedBoost, onSelected: (_) => setState(() => _onlyNeedBoost = true))])), for (int idx = 0; idx < _subjectGrades.length; idx++) if (!_onlyNeedBoost || (_subjectGrades[idx].items.isNotEmpty && _subjectGrades[idx].average < 4.5))
           Builder(builder: (_) {
             final item = _subjectGrades[idx];
             final shown = _godMode
