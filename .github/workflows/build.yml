@@ -18,6 +18,7 @@ jobs:
         run: |
           flutter create . --project-name schoolyou73 --org com.example
           sed -i "s/8\.1\.0/8.3.2/g" android/settings.gradle android/build.gradle 2>/dev/null || true
+          sed -i "s/gradle-8\.3-all\.zip/gradle-8.4-all.zip/g" android/gradle/wrapper/gradle-wrapper.properties 2>/dev/null || true
           python3 - << 'PY'
           import os, struct, zlib, re
 
