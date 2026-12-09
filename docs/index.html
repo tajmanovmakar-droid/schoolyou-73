@@ -164,15 +164,14 @@
       b.getAttribute('data-theme') === 'light' ? b.removeAttribute('data-theme') : b.setAttribute('data-theme', 'light');
     }
     (async () => {
+      const user = 'tajmanovmakar-droid';
+      const repo = 'schoolyou73';
+      const gh = ['https:', '', 'github.com', user, repo].join('/');
+      const api = ['https:', '', 'https://github.com', 'repos', user, repo, 'releases', 'latest'].join('/');
+      document.getElementById('relBtn').href = gh + '/releases';
+      document.getElementById('dlBtn').href = gh + '/releases/latest';
       try {
-        const host = location.hostname;
-        const user = host.endsWith('.github.io') ? host.split('.')[0] : '';
-        const repo = location.pathname.split('/').filter(Boolean)[0] || 'schoolyou73';
-        if (!user) return;
-        const repoUrl = 'https://github.com' + user + '/' + repo;
-        document.getElementById('relBtn').href = repoUrl + '/releases';
-        document.getElementById('dlBtn').href = repoUrl + '/releases/latest';
-        const res = await fetch('https://github.com' + user + '/' + repo + '/releases/latest');
+        const res = await fetch(api);
         if (res.ok) {
           const data = await res.json();
           const apk = (data.assets || []).find(a => a.name.endsWith('.apk'));
