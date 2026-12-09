@@ -180,6 +180,80 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     return 'Добрый вечер, $firstName';
   }
 
+  void _openSearchSheet() {
+    String q = '';
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModal) {
+          final cs = Theme.of(ctx).colorScheme;
+          final hits = <(String, LessonItem)>[];
+          if (q.trim().isNotEmpty) {
+            final low = q.toLowerCase();
+            for (final d in _days) {
+              for (final l in d.lessons) {
+                if (l.isWindow) continue;
+                final note = _notes[l.uid] ?? '';
+                if (l.subject.toLowerCase().contains(low) || l.homework.toLowerCase().contains(low) || l.topic.toLowerCase().contains(low) || note.toLowerCase().contains(low)) {
+                  hits.add((d.label, l));
+                }
+              }
+            }
+          }
+          return SizedBox(
+            height: MediaQuery.of(ctx).size.height * 0.72,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+              child: Column(
+                children: [
+                  TextField(
+                    autofocus: true,
+                    onChanged: (v) => setModal(() => q = v),
+                    decoration: InputDecoration(
+                      hintText: 'Поиск: параграф, ЦОК, предмет...',
+                      prefixIcon: const Icon(Icons.search_rounded),
+                      filled: true,
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(22), borderSide: BorderSide.none),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Expanded(
+                    child: q.trim().isEmpty
+                        ? Center(child: Text('Введи слово для поиска', style: TextStyle(color: cs.onSurfaceVariant)))
+                        : (hits.isEmpty
+                            ? const Center(child: Text('Ничего не найдено'))
+                            : ListView.builder(
+                                itemCount: hits.length,
+                                itemBuilder: (_, i) {
+                                  final h = hits[i];
+                                  return Container(
+                                    margin: const EdgeInsets.only(bottom: 8),
+                                    padding: const EdgeInsets.all(14),
+                                    decoration: BoxDecoration(color: cs.surfaceContainerLow, borderRadius: BorderRadius.circular(18)),
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text('${h.$1} • ${h.$2.subject}', style: TextStyle(fontWeight: FontWeight.bold, color: cs.primary, fontSize: 13)),
+                                        const SizedBox(height: 4),
+                                        Text(h.$2.homework, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14)),
+                                      ],
+                                    ),
+                                  );
+                                },
+                              )),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   void _openBellsSheet() {
     HapticFeedback.lightImpact();
     final todayLessons = (_days.isNotEmpty && _todayDayIdx < _days.length) ? _days[_todayDayIdx].lessons : <LessonItem>[];
