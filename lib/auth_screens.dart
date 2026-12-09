@@ -264,6 +264,7 @@ class _EsiaWebViewScreenState extends State<EsiaWebViewScreen> {
     super.initState();
     _controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
+      ..setBackgroundColor(Colors.white)
       ..setUserAgent('Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36')
       ..addJavaScriptChannel(
         'YouSchoolBridge',
@@ -295,6 +296,12 @@ class _EsiaWebViewScreenState extends State<EsiaWebViewScreen> {
           onPageStarted: (_) async {
             setState(() => _isLoading = true);
             await _injectSniffer();
+          },
+          onWebResourceError: (err) {
+            if (err.isForMainFrame == true && !_completed) {
+              final q = Uri.encodeComponent('электронный дневник ${themeCtrl.regionName} вход госуслуги');
+              _controller.loadRequest(Uri.parse('https://ya.ru'));
+            }
           },
           onPageFinished: (_) async {
             setState(() => _isLoading = false);

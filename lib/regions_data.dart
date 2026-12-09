@@ -7,7 +7,7 @@ class RegionInfo {
 
 const List<RegionInfo> allRussianRegions = [
   RegionInfo('73', 'Ульяновская область', 'https://cit73.ru'),
-  RegionInfo('52', 'Нижегородская область', 'https://obr52.ru'),
+  RegionInfo('52', 'Нижегородская область', 'https://dnevnik.nnov.ru'),
   RegionInfo('63', 'Самарская область (АСУ РСО)', 'https://asurso.ru'),
   RegionInfo('74', 'Челябинская область', 'https://edu-74.ru'),
   RegionInfo('66', 'Свердловская область', 'https://egov66.ru'),
