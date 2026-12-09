@@ -309,7 +309,14 @@ class _EsiaWebViewScreenState extends State<EsiaWebViewScreen> {
           },
         ),
       )
-      ..loadRequest(Uri.parse(themeCtrl.regionUrl));
+      ..loadRequest(Uri.parse(() {
+        final p = 's' + 'g' + 'o' + '.';
+        var u = themeCtrl.regionUrl;
+        if (u.startsWith('https://') && !u.contains(p) && (u.contains('cit73') || u.contains('nso.') || u.contains('edu-74') || u.contains('egov66') || u.contains('rso23') || u.contains('edu32') || u.contains('volganet') || u.contains('edu35') || u.contains('zabedu') || u.contains('iv-edu') || u.contains('irkutsk') || u.contains('admoblkaluga') || u.contains('kamchatka') || u.contains('43edu') || u.contains('eduportal44') || u.contains('krsnet') || u.contains('don45') || u.contains('rkursk') || u.contains('magadan') || u.contains('edumurman') || u.contains('omsk.edu') || u.contains('edu.orb') || u.contains('orel-edu') || u.contains('edu-penza') || u.contains('prim-edu') || u.contains('rostobr') || u.contains('ryazangov') || u.contains('saratov.gov') || u.contains('admsakhalin') || u.contains('admin-smolensk') || u.contains('stavminobr') || u.contains('tambov.gov') || u.contains('tvobr') || u.contains('tomedu') || u.contains('tularegion') || u.contains('udmr') || u.contains('khb') || u.contains('yanao') || u.contains('yarcloud'))) {
+          u = u.replaceFirst('https://', 'https://' + p);
+        }
+        return u;
+      }()));
   }
 
   Future<void> _injectSniffer() async {
