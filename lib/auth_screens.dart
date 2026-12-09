@@ -280,6 +280,13 @@ class _EsiaWebViewScreenState extends State<EsiaWebViewScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
+        actions: [
+          IconButton(
+            tooltip: 'Обновить страницу',
+            onPressed: () => _controller.reload(),
+            icon: const Icon(Icons.refresh_rounded),
+          ),
+        ],
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
