@@ -3,25 +3,48 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'auth_screens.dart';
 import 'pin_screen.dart';
-import 'home_screen.dart';
+import 'regions_data.dart';
 
 class ThemeController extends ChangeNotifier {
   ThemeMode mode = ThemeMode.dark;
   Color seed = const Color(0xFF3B5BA9);
   Offset waveOrigin = Offset.zero;
   int waveTick = 0;
+
   bool liveWallpaper = true;
   bool shakeSnow = true;
+  bool hapticsEnabled = true;
+  bool compactCards = false;
+  double targetAvg = 4.50;
+
+  String regionCode = '73';
+  String regionName = 'Ульяновская область';
+  String regionUrl = 'https://cit73.ru';
 
   Future<void> loadSaved() async {
     final prefs = await SharedPreferences.getInstance();
-    final isDark = prefs.getBool('pref_dark_mode') ?? true;
-    final seedVal = prefs.getInt('pref_seed_color') ?? 0xFF3B5BA9;
+    mode = (prefs.getBool('pref_dark_mode') ?? true) ? ThemeMode.dark : ThemeMode.light;
+    seed = Color(prefs.getInt('pref_seed_color') ?? 0xFF3B5BA9);
     liveWallpaper = prefs.getBool('pref_live_wallpaper') ?? true;
     shakeSnow = prefs.getBool('pref_shake_snow') ?? true;
-    mode = isDark ? ThemeMode.dark : ThemeMode.light;
-    seed = Color(seedVal);
+    hapticsEnabled = prefs.getBool('pref_haptics') ?? true;
+    compactCards = prefs.getBool('pref_compact') ?? false;
+    targetAvg = prefs.getDouble('pref_target_avg') ?? 4.50;
+    regionCode = prefs.getString('pref_region_code') ?? '73';
+    regionName = prefs.getString('pref_region_name') ?? 'Ульяновская область';
+    regionUrl = prefs.getString('pref_region_url') ?? 'https://cit73.ru';
     notifyListeners();
+  }
+
+  Future<void> setRegion(RegionInfo r) async {
+    regionCode = r.code;
+    regionName = r.name;
+    regionUrl = r.url;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('pref_region_code', r.code);
+    await prefs.setString('pref_region_name', r.name);
+    await prefs.setString('pref_region_url', r.url);
   }
 
   Future<void> toggleTheme(Offset origin) async {
@@ -33,20 +56,6 @@ class ThemeController extends ChangeNotifier {
     await prefs.setBool('pref_dark_mode', mode == ThemeMode.dark);
   }
 
-  Future<void> toggleShakeSnow(bool v) async {
-    shakeSnow = v;
-    notifyListeners();
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool('pref_shake_snow', v);
-  }
-
-  Future<void> toggleWallpaper(bool v) async {
-    liveWallpaper = v;
-    notifyListeners();
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool('pref_live_wallpaper', v);
-  }
-
   Future<void> setSeed(Color c, Offset origin) async {
     waveOrigin = origin;
     waveTick++;
@@ -54,6 +63,23 @@ class ThemeController extends ChangeNotifier {
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setInt('pref_seed_color', c.value);
+  }
+
+  Future<void> setBoolPref(String key, bool v) async {
+    if (key == 'pref_live_wallpaper') liveWallpaper = v;
+    if (key == 'pref_shake_snow') shakeSnow = v;
+    if (key == 'pref_haptics') hapticsEnabled = v;
+    if (key == 'pref_compact') compactCards = v;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(key, v);
+  }
+
+  Future<void> setTargetAvg(double v) async {
+    targetAvg = v;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setDouble('pref_target_avg', v);
   }
 }
 
@@ -78,7 +104,7 @@ class YouSchoolApp extends StatelessWidget {
       listenable: themeCtrl,
       builder: (context, _) {
         return MaterialApp(
-          title: 'YouSchool73',
+          title: 'YouSchool',
           debugShowCheckedModeBanner: false,
           themeMode: themeCtrl.mode,
           theme: ThemeData(
@@ -165,10 +191,7 @@ class _RippleWavePainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final maxR = sqrt(size.width * size.width + size.height * size.height);
     final center = origin == Offset.zero ? Offset(size.width / 2, size.height / 2) : origin;
-    final paint = Paint()
-      ..color = color.withOpacity((1.0 - progress) * 0.42)
-      ..style = PaintingStyle.fill;
-    canvas.drawCircle(center, maxR * progress, paint);
+    canvas.drawCircle(center, maxR * progress, Paint()..color = color.withOpacity((1.0 - progress) * 0.42));
   }
 
   @override

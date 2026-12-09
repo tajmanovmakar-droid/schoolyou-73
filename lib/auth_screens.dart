@@ -1,12 +1,110 @@
-import 'expressive_loader.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:webview_flutter/webview_flutter.dart';
+import 'main.dart';
 import 'pin_screen.dart';
 import 'sgo_api.dart';
+import 'expressive_loader.dart';
+import 'regions_data.dart';
+
+void showRegionPickerSheet(BuildContext context, VoidCallback onChanged) {
+  String query = '';
+  final customCtrl = TextEditingController();
+  showModalBottomSheet(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setModal) {
+        final cs = Theme.of(ctx).colorScheme;
+        final low = query.trim().toLowerCase();
+        final filtered = allRussianRegions
+            .where((r) => r.name.toLowerCase().contains(low) || r.code.contains(low))
+            .toList();
+        return SizedBox(
+          height: MediaQuery.of(ctx).size.height * 0.80,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
+            child: Column(
+              children: [
+                const Text('Выберите регион России', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+                const SizedBox(height: 10),
+                TextField(
+                  onChanged: (v) => setModal(() => query = v),
+                  decoration: InputDecoration(
+                    hintText: 'Поиск по коду (52, 73...) или названию',
+                    prefixIcon: const Icon(Icons.search_rounded),
+                    filled: true,
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(20), borderSide: BorderSide.none),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Expanded(
+                  child: ListView.builder(
+                    itemCount: filtered.length,
+                    itemBuilder: (_, i) {
+                      final r = filtered[i];
+                      final sel = r.code == themeCtrl.regionCode && r.url == themeCtrl.regionUrl;
+                      return ListTile(
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                        tileColor: sel ? cs.secondaryContainer : null,
+                        leading: CircleAvatar(
+                          backgroundColor: cs.primaryContainer,
+                          child: Text(r.code, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: cs.onPrimaryContainer)),
+                        ),
+                        title: Text(r.name, style: const TextStyle(fontWeight: FontWeight.w600)),
+                        subtitle: Text(r.url, style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant)),
+                        trailing: sel ? Icon(Icons.check_circle_rounded, color: cs.primary) : null,
+                        onTap: () async {
+                          HapticFeedback.selectionClick();
+                          await themeCtrl.setRegion(r);
+                          onChanged();
+                          if (ctx.mounted) Navigator.pop(ctx);
+                        },
+                      );
+                    },
+                  ),
+                ),
+                const Divider(),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: customCtrl,
+                        decoration: InputDecoration(
+                          hintText: 'Свой URL (например https://edu-74.ru)',
+                          isDense: true,
+                          filled: true,
+                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    FilledButton(
+                      onPressed: () async {
+                        var u = customCtrl.text.trim();
+                        if (u.isEmpty) return;
+                        if (!u.startsWith('http')) u = 'https://$u';
+                        await themeCtrl.setRegion(RegionInfo('РФ', 'Свой сервер', u));
+                        onChanged();
+                        if (ctx.mounted) Navigator.pop(ctx);
+                      },
+                      child: const Text('Ок'),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    ),
+  );
+}
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -45,32 +143,57 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
           child: Column(
             children: [
-              const SizedBox(height: 16),
-              const Text('YOUSchool', style: TextStyle(fontSize: 44, fontWeight: FontWeight.w900, letterSpacing: -1.2)),
+              const SizedBox(height: 12),
+              const Text('YouSchool', style: TextStyle(fontSize: 44, fontWeight: FontWeight.w900, letterSpacing: -1.2)),
+              const SizedBox(height: 10),
+              InkWell(
+                onTap: () => showRegionPickerSheet(context, () => setState(() {})),
+                borderRadius: BorderRadius.circular(24),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                  decoration: BoxDecoration(color: cs.secondaryContainer, borderRadius: BorderRadius.circular(24)),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.location_on_rounded, size: 18, color: cs.onSecondaryContainer),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          '${themeCtrl.regionCode} • ${themeCtrl.regionName}',
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontWeight: FontWeight.w700, color: cs.onSecondaryContainer, fontSize: 13),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Icon(Icons.expand_more_rounded, size: 18, color: cs.onSecondaryContainer),
+                    ],
+                  ),
+                ),
+              ),
               const Spacer(),
               AnimatedBuilder(
                 animation: _morphCtrl,
                 builder: (_, __) => SizedBox(
-                  width: 176,
-                  height: 176,
+                  width: 170,
+                  height: 170,
                   child: CustomPaint(
                     painter: _SlowBlobPainter(color: cs.primaryContainer, phase: _morphCtrl.value * 2 * pi),
-                    child: Center(child: Icon(Icons.school_rounded, size: 74, color: cs.onPrimaryContainer)),
+                    child: Center(child: Icon(Icons.school_rounded, size: 72, color: cs.onPrimaryContainer)),
                   ),
                 ),
               ),
               const Spacer(),
               Container(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.all(15),
                 decoration: BoxDecoration(color: cs.surfaceContainerLow, borderRadius: BorderRadius.circular(22)),
                 child: Row(
                   children: [
-                    Icon(Icons.verified_user_rounded, color: cs.primary, size: 28),
+                    Icon(Icons.verified_user_rounded, color: cs.primary, size: 26),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Text(
                         'Вход абсолютно безопасен. Приложение не сохраняет пароли — вся авторизация и информация остаются в пределах официальных органов (ЕСИА).',
-                        style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant, height: 1.35),
+                        style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant, height: 1.35),
                       ),
                     ),
                   ],
@@ -84,7 +207,7 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
                 label: const Text('Войти через Госуслуги', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
               ),
               const SizedBox(height: 8),
-              Text('Ульяновская область • Электронный дневник Material Design 3', style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant.withOpacity(0.75))),
+              Text('Все регионы России • Электронный дневник Material Design 3', style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant.withOpacity(0.75))),
             ],
           ),
         ),
@@ -109,7 +232,11 @@ class _SlowBlobPainter extends CustomPainter {
       final r = baseR + sin(3 * a + phase) * 6.5 + cos(4 * a - phase * 0.8) * 5.5;
       final x = center.dx + r * cos(a);
       final y = center.dy + r * sin(a);
-      i == 0 ? path.moveTo(x, y) : path.lineTo(x, y);
+      if (i == 0) {
+        path.moveTo(x, y);
+      } else {
+        path.lineTo(x, y);
+      }
     }
     path.close();
     canvas.drawPath(path, paint);
@@ -135,8 +262,6 @@ class _EsiaWebViewScreenState extends State<EsiaWebViewScreen> {
   @override
   void initState() {
     super.initState();
-    final url = 'https://' + 'sgo.' + 'cit73.ru/';
-
     _controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setUserAgent('Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36')
@@ -148,7 +273,7 @@ class _EsiaWebViewScreenState extends State<EsiaWebViewScreen> {
             final data = json.decode(msg.message);
             if (data['type'] == 'init' && data['name'] != null) {
               _studentName = data['name'].toString();
-              setState(() => _status = 'Профиль: $_studentName • Ждём дневник...');
+              setState(() => _status = 'Профиль: $_studentName • Загружаем триместр...');
             } else if (data['type'] == 'status' && data['text'] != null) {
               setState(() => _status = data['text'].toString());
             } else if (data['type'] == 'full' && data['body'] != null) {
@@ -177,7 +302,7 @@ class _EsiaWebViewScreenState extends State<EsiaWebViewScreen> {
           },
         ),
       )
-      ..loadRequest(Uri.parse(url));
+      ..loadRequest(Uri.parse(themeCtrl.regionUrl));
   }
 
   Future<void> _injectSniffer() async {
@@ -195,9 +320,7 @@ class _EsiaWebViewScreenState extends State<EsiaWebViewScreen> {
               const x = new XMLHttpRequest();
               x.__ysInternal = true;
               x.open('GET', u.pathname + u.search, true);
-              for (const [k, v] of Object.entries(origHeaders)) {
-                x.setRequestHeader(k, v);
-              }
+              for (const [k, v] of Object.entries(origHeaders)) x.setRequestHeader(k, v);
               x.onload = () => {
                 if (x.status === 200) {
                   try { resolve(JSON.parse(x.responseText)); } catch(_) { resolve(null); }
@@ -218,12 +341,10 @@ class _EsiaWebViewScreenState extends State<EsiaWebViewScreen> {
           this.__ysHdrs = {};
           return origOpen.apply(this, arguments);
         };
-
         XMLHttpRequest.prototype.setRequestHeader = function(k, v) {
           if (this.__ysHdrs) this.__ysHdrs[k] = v;
           return origSetHeader.apply(this, arguments);
         };
-
         XMLHttpRequest.prototype.send = function() {
           if (!this.__ysInternal) {
             this.addEventListener('load', async function() {
@@ -243,30 +364,16 @@ class _EsiaWebViewScreenState extends State<EsiaWebViewScreen> {
                     ['2026-12-07', '2026-12-13'],
                     ['2026-12-14', '2026-12-20']
                   ];
-                  const responses = await Promise.all(
-                    weeks.map(w => sendClone(this.__ysUrl, this.__ysHdrs, w[0], w[1]))
-                  );
+                  const responses = await Promise.all(weeks.map(w => sendClone(this.__ysUrl, this.__ysHdrs, w[0], w[1])));
                   let allDays = (firstJson && firstJson.weekDays) ? [...firstJson.weekDays] : [];
-                  for (const r of responses) {
-                    if (r && r.weekDays) allDays = allDays.concat(r.weekDays);
-                  }
+                  for (const r of responses) if (r && r.weekDays) allDays = allDays.concat(r.weekDays);
                   const seen = new Set();
                   const unique = [];
                   for (const d of allDays) {
-                    if (d && d.date && !seen.has(d.date)) {
-                      seen.add(d.date);
-                      unique.push(d);
-                    }
+                    if (d && d.date && !seen.has(d.date)) { seen.add(d.date); unique.push(d); }
                   }
                   unique.sort((a, b) => a.date.localeCompare(b.date));
-                  YouSchoolBridge.postMessage(JSON.stringify({
-                    type: 'status',
-                    text: 'Загружено дней: ' + unique.length + ' • Готово!'
-                  }));
-                  YouSchoolBridge.postMessage(JSON.stringify({
-                    type: 'full',
-                    body: JSON.stringify({ weekDays: unique })
-                  }));
+                  YouSchoolBridge.postMessage(JSON.stringify({ type: 'full', body: JSON.stringify({ weekDays: unique }) }));
                 }
               } catch (e) {}
             });
@@ -283,22 +390,16 @@ class _EsiaWebViewScreenState extends State<EsiaWebViewScreen> {
     return Scaffold(
       appBar: AppBar(
         actions: [
-          IconButton(
-            tooltip: 'Обновить страницу',
-            onPressed: () => _controller.reload(),
-            icon: const Icon(Icons.refresh_rounded),
-          ),
+          IconButton(onPressed: () => _controller.reload(), icon: const Icon(Icons.refresh_rounded)),
         ],
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('Вход через Госуслуги', style: TextStyle(fontSize: 17)),
+            Text('Регион ${themeCtrl.regionCode} • Госуслуги', style: const TextStyle(fontSize: 16)),
             Text(_status, style: const TextStyle(fontSize: 11)),
           ],
         ),
-        bottom: _isLoading
-            ? const PreferredSize(preferredSize: Size.fromHeight(3), child: LinearProgressIndicator())
-            : null,
+        bottom: _isLoading ? const PreferredSize(preferredSize: Size.fromHeight(3), child: LinearProgressIndicator()) : null,
       ),
       body: Stack(
         children: [

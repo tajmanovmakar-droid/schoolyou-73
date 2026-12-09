@@ -2,6 +2,8 @@ name: Build YouSchool73 APK
 on:
   push:
     branches: [ main ]
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -67,7 +69,7 @@ jobs:
 
           mp = "android/app/src/main/AndroidManifest.xml"
           m = open(mp).read()
-          m = re.sub(r'android:label="[^"]*"', 'android:label="YouSchool\u2077\u00b3"', m, count=1)
+          m = re.sub(r'android:label="[^"]*"', 'android:label="YouSchool"', m, count=1)
           if "android.permission.INTERNET" not in m: m = m.replace("<application", "<uses-permission android:name=\"android.permission.INTERNET\"/>\n    <application", 1)
           open(mp, "w").write(m)
           PY
@@ -77,3 +79,12 @@ jobs:
         with:
           name: YouSchool73-release
           path: build/app/outputs/flutter-apk/app-release.apk
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: YouSchool v1.0.${{ github.run_number }} (Все регионы РФ)
+          files: build/app/outputs/flutter-apk/app-release.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
