@@ -1,3 +1,4 @@
+import 'expressive_loader.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
@@ -299,7 +300,16 @@ class _EsiaWebViewScreenState extends State<EsiaWebViewScreen> {
             ? const PreferredSize(preferredSize: Size.fromHeight(3), child: LinearProgressIndicator())
             : null,
       ),
-      body: WebViewWidget(controller: _controller),
+      body: Stack(
+        children: [
+          WebViewWidget(controller: _controller),
+          if (_status.contains('Загружаем') || _status.contains('Профиль:'))
+            Container(
+              color: Theme.of(context).colorScheme.surface.withOpacity(0.92),
+              child: Center(child: ExpressiveLoadingIndicator(size: 80, label: _status)),
+            ),
+        ],
+      ),
     );
   }
 }

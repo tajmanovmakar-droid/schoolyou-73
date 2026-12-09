@@ -1,3 +1,4 @@
+import 'expressive_loader.dart';
 import 'pixel_wave_bar.dart';
 import 'settings_sheet.dart';
 import 'calendar_screen.dart';
@@ -352,7 +353,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         ],
       ),
       body: _loadingDiary
-          ? const Center(child: CircularProgressIndicator())
+          ? const Center(child: ExpressiveLoadingIndicator(size: 72, label: 'Загружаем дневник...'))
           : PageTransitionSwitcher(
               duration: const Duration(milliseconds: 350),
               transitionBuilder: (child, anim, sec) => FadeThroughTransition(animation: anim, secondaryAnimation: sec, child: child),
