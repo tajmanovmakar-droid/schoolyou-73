@@ -17,6 +17,7 @@ jobs:
       - name: Generate Android project & custom icon
         run: |
           flutter create . --project-name schoolyou73 --org com.example
+          sed -i "s/8\.1\.0/8.3.2/g" android/settings.gradle android/build.gradle 2>/dev/null || true
           python3 - << 'PY'
           import os, struct, zlib, re
 
