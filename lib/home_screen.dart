@@ -1,3 +1,4 @@
+import 'pixel_wave_bar.dart';
 import 'settings_sheet.dart';
 import 'calendar_screen.dart';
 import 'lesson_detail_screen.dart';
@@ -29,6 +30,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   Timer? _clockTimer;
   bool _loadingDiary = true;
   bool _godMode = false;
+  bool _onlyNeedBoost = false;
   int _demoMorphSeconds = 0;
   String _studentName = 'Ученик';
   List<DaySchedule> _days = [];
@@ -129,6 +131,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
           ),
         ),
         actions: [
+          IconButton(tooltip: 'Обновить', onPressed: () { HapticFeedback.lightImpact(); Navigator.push(context, MaterialPageRoute(builder: (_) => const EsiaWebViewScreen())); }, icon: const Icon(Icons.sync_rounded)),
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Отмена')),
           FilledButton(
             onPressed: () {
@@ -451,7 +454,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
               maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: cs.onPrimaryContainer.withOpacity(0.85))),
           if (progress != null) ...[
             const SizedBox(height: 14),
-            ClipRRect(borderRadius: BorderRadius.circular(8), child: LinearProgressIndicator(value: progress, minHeight: 7)),
+            PixelWavyProgressBar(progress: progress, color: cs.primary, trackColor: cs.onPrimaryContainer.withOpacity(0.22)),
           ],
           if (showTomorrowBtn) ...[
             const SizedBox(height: 14),
@@ -518,6 +521,21 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
             child: const Center(child: Text('В этот день уроков нет', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500))),
           )
         else ...[
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10, left: 4),
+            child: Row(
+              children: [
+                Icon(Icons.auto_awesome_rounded, size: 15, color: cs.primary),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'Самое главное • ${currentDay.label} • Осталось ДЗ: ${realLessons.length - doneCount}',
+                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: cs.onSurfaceVariant),
+                  ),
+                ),
+              ],
+            ),
+          ),
           _buildLiveHeroCard(cs, lessons),
           const SizedBox(height: 14),
           Row(

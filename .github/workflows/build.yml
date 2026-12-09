@@ -1,5 +1,7 @@
-name: Build MD3 APK
-on: [push]
+name: Build YouSchool73 APK
+on:
+  push:
+    branches: [ main ]
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -7,13 +9,65 @@ jobs:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
         with:
-          channel: 'stable'
-      - run: flutter create --platforms=android .
-      - run: rm -rf test
-      - run: sed -i 's/<application/<uses-permission android:name="android.permission.INTERNET"\/>\n    <application/' android/app/src/main/AndroidManifest.xml
+          flutter-version: '3.24.0'
+      - name: Generate Android project & custom icon
+        run: |
+          flutter create . --project-name schoolyou73 --org com.example
+          python3 - << 'PY'
+          import os, struct, zlib, re
+
+          def make_png(size, out_path):
+              w = h = size
+              buf = [[0]*w for _ in range(h)]
+              def draw_line(x0, y0, x1, y1, r):
+                  steps = max(int(max(abs(x1-x0), abs(y1-y0))*w*2), 1)
+                  rr = (r * w) ** 2
+                  for i in range(steps + 1):
+                      t = i / steps
+                      cx = (x0 + (x1 - x0)*t) * w
+                      cy = (y0 + (y1 - y0)*t) * h
+                      for y in range(max(0, int(cy - r*w - 1)), min(h, int(cy + r*w + 2))):
+                          for x in range(max(0, int(cx - r*w - 1)), min(w, int(cx + r*w + 2))):
+                              if (x - cx)**2 + (y - cy)**2 <= rr:
+                                  buf[y][x] = 255
+
+              t = 0.022
+              draw_line(0.24, 0.34, 0.37, 0.31, t); draw_line(0.37, 0.31, 0.50, 0.36, t)
+              draw_line(0.24, 0.34, 0.24, 0.60, t); draw_line(0.24, 0.60, 0.37, 0.57, t)
+              draw_line(0.37, 0.57, 0.50, 0.63, t); draw_line(0.50, 0.36, 0.50, 0.63, t)
+              draw_line(0.50, 0.36, 0.63, 0.31, t); draw_line(0.63, 0.31, 0.76, 0.34, t)
+              draw_line(0.76, 0.34, 0.76, 0.52, t); draw_line(0.50, 0.63, 0.58, 0.59, t)
+              draw_line(0.56, 0.42, 0.68, 0.40, t*0.85); draw_line(0.56, 0.48, 0.68, 0.46, t*0.85)
+              t5 = 0.026
+              draw_line(0.64, 0.55, 0.76, 0.55, t5); draw_line(0.64, 0.55, 0.63, 0.64, t5)
+              draw_line(0.63, 0.64, 0.72, 0.63, t5); draw_line(0.72, 0.63, 0.76, 0.67, t5)
+              draw_line(0.76, 0.67, 0.75, 0.73, t5); draw_line(0.75, 0.73, 0.68, 0.76, t5)
+              draw_line(0.68, 0.76, 0.62, 0.73, t5)
+
+              raw = bytearray()
+              for row in buf:
+                  raw.append(0)
+                  for v in row:
+                      raw.extend((v, v, v, 255))
+              def chunk(tag, data):
+                  return struct.pack("!I", len(data)) + tag + data + struct.pack("!I", zlib.crc32(tag + data) & 0xffffffff)
+              ihdr = struct.pack("!IIBBBBB", w, h, 8, 6, 0, 0, 0)
+              png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(bytes(raw), 9)) + chunk(b"IEND", b"")
+              os.makedirs(os.path.dirname(out_path), exist_ok=True)
+              open(out_path, "wb").write(png)
+
+          for folder, sz in {"mipmap-mdpi":48,"mipmap-hdpi":72,"mipmap-xhdpi":96,"mipmap-xxhdpi":144,"mipmap-xxxhdpi":192}.items():
+              make_png(sz, f"android/app/src/main/res/{folder}/ic_launcher.png")
+
+          mp = "android/app/src/main/AndroidManifest.xml"
+          m = open(mp).read()
+          m = re.sub(r'android:label="[^"]*"', 'android:label="YouSchool\u2077\u00b3"', m, count=1)
+          if "android.permission.INTERNET" not in m: m = m.replace("<application", "<uses-permission android:name=\"android.permission.INTERNET\"/>\n    <application", 1)
+          open(mp, "w").write(m)
+          PY
       - run: flutter pub get
       - run: flutter build apk --release
       - uses: actions/upload-artifact@v4
         with:
-          name: app-release
+          name: YouSchool73-release
           path: build/app/outputs/flutter-apk/app-release.apk
