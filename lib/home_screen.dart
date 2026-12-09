@@ -1,3 +1,5 @@
+import 'pixel_fx.dart';
+import 'snow_shake.dart';
 import 'expressive_loader.dart';
 import 'pixel_wave_bar.dart';
 import 'settings_sheet.dart';
@@ -32,6 +34,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   bool _loadingDiary = true;
   bool _godMode = false;
   bool _onlyNeedBoost = false;
+  int _confettiTick = 0;
   int _demoMorphSeconds = 0;
   String _studentName = 'Ученик';
   List<DaySchedule> _days = [];
@@ -100,6 +103,10 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
       }
     });
     await prefs.setStringList('done_hw', _doneHw.toList());
+    if (_days.isNotEmpty) {
+      final cur = _days[_selectedDayIdx.clamp(0, _days.length - 1)].lessons.where((l) => !l.isWindow).toList();
+      if (cur.isNotEmpty && cur.every((l) => _doneHw.contains(l.uid))) setState(() => _confettiTick++);
+    }
   }
 
   Future<void> _saveNote(String uid, String text) async {
@@ -132,6 +139,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
           ),
         ),
         actions: [
+          IconButton(tooltip: 'Поиск', onPressed: () { HapticFeedback.lightImpact(); _openSearchSheet(); }, icon: const Icon(Icons.search_rounded)),
           IconButton(tooltip: 'Обновить', onPressed: () { HapticFeedback.lightImpact(); Navigator.push(context, MaterialPageRoute(builder: (_) => const EsiaWebViewScreen())); }, icon: const Icon(Icons.sync_rounded)),
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Отмена')),
           FilledButton(
@@ -352,13 +360,20 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
           ),
         ],
       ),
-      body: _loadingDiary
-          ? const Center(child: ExpressiveLoadingIndicator(size: 72, label: 'Загружаем дневник...'))
-          : PageTransitionSwitcher(
+      body: Stack(
+        children: [
+          PixelShapesWallpaper(enabled: themeCtrl.liveWallpaper),
+          _loadingDiary
+              ? const Center(child: ExpressiveLoadingIndicator(size: 72, label: 'Загружаем дневник...'))
+              : PageTransitionSwitcher(
               duration: const Duration(milliseconds: 350),
               transitionBuilder: (child, anim, sec) => FadeThroughTransition(animation: anim, secondaryAnimation: sec, child: child),
               child: _tab == 0 ? _buildToday(cs) : (_tab == 1 ? CalendarScreen(loadedDays: _days, onSelectDayIndex: (idx) { setState(() { _tab = 0; _selectedDayIdx = idx; _animEpoch++; }); _jumpToDay(idx); }) : _buildSubjectsGrades(cs)),
             ),
+                CelebrationBurst(triggerTick: _confettiTick),
+          ShakeSnowOverlay(enabled: themeCtrl.shakeSnow),
+        ],
+      ),
       bottomNavigationBar: _buildFloatingNav(cs),
     );
   }

@@ -10,11 +10,15 @@ class ThemeController extends ChangeNotifier {
   Color seed = const Color(0xFF3B5BA9);
   Offset waveOrigin = Offset.zero;
   int waveTick = 0;
+  bool liveWallpaper = true;
+  bool shakeSnow = true;
 
   Future<void> loadSaved() async {
     final prefs = await SharedPreferences.getInstance();
     final isDark = prefs.getBool('pref_dark_mode') ?? true;
     final seedVal = prefs.getInt('pref_seed_color') ?? 0xFF3B5BA9;
+    liveWallpaper = prefs.getBool('pref_live_wallpaper') ?? true;
+    shakeSnow = prefs.getBool('pref_shake_snow') ?? true;
     mode = isDark ? ThemeMode.dark : ThemeMode.light;
     seed = Color(seedVal);
     notifyListeners();
@@ -27,6 +31,20 @@ class ThemeController extends ChangeNotifier {
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('pref_dark_mode', mode == ThemeMode.dark);
+  }
+
+  Future<void> toggleShakeSnow(bool v) async {
+    shakeSnow = v;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('pref_shake_snow', v);
+  }
+
+  Future<void> toggleWallpaper(bool v) async {
+    liveWallpaper = v;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('pref_live_wallpaper', v);
   }
 
   Future<void> setSeed(Color c, Offset origin) async {

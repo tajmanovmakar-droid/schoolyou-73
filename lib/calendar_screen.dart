@@ -53,6 +53,45 @@ class _CalendarScreenState extends State<CalendarScreen> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(18, 8, 18, 100),
       children: [
+        Builder(builder: (_) {
+          final now = DateTime.now();
+          final today = DateTime(now.year, now.month, now.day);
+          final winterBreak = DateTime(now.year, 12, 29);
+          final daysLeft = winterBreak.difference(today).inDays;
+          final label = daysLeft > 0
+              ? 'До Новогодних каникул: \$daysLeft дн.'
+              : 'Ура! Идут Новогодние каникулы 🎉';
+          final prog = (1.0 - (daysLeft.clamp(0, 45) / 45.0)).clamp(0.05, 1.0);
+          return Container(
+            margin: const EdgeInsets.only(bottom: 14),
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(color: cs.tertiaryContainer, borderRadius: BorderRadius.circular(24)),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 44,
+                  height: 44,
+                  child: CircularProgressIndicator(
+                    value: prog,
+                    strokeWidth: 5,
+                    backgroundColor: cs.onTertiaryContainer.withOpacity(0.15),
+                    color: cs.onTertiaryContainer,
+                  ),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(label, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: cs.onTertiaryContainer)),
+                      Text('Каникулы с 29 декабря по 11 января', style: TextStyle(fontSize: 12, color: cs.onTertiaryContainer.withOpacity(0.8))),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          );
+        }),
         Container(
           padding: const EdgeInsets.all(18),
           decoration: BoxDecoration(color: cs.surfaceContainerLow, borderRadius: BorderRadius.circular(28)),

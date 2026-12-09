@@ -187,6 +187,30 @@ class _SettingsSheetState extends State<SettingsSheet> {
                 ),
                 Divider(height: 1, indent: 16, endIndent: 16, color: cs.outlineVariant.withOpacity(0.3)),
                 SwitchListTile(
+                  title: const Text('Живые обои Pixel (печеньки)', style: TextStyle(fontWeight: FontWeight.w600)),
+                  subtitle: const Text('Размытые вращающиеся фигуры Material You'),
+                  secondary: const Icon(Icons.blur_on_rounded),
+                  value: themeCtrl.liveWallpaper,
+                  onChanged: (v) async {
+                    HapticFeedback.lightImpact();
+                    await themeCtrl.toggleWallpaper(v);
+                    setState(() {});
+                  },
+                ),
+                Divider(height: 1, indent: 16, endIndent: 16, color: cs.outlineVariant.withOpacity(0.3)),
+                SwitchListTile(
+                  title: const Text('Снег при встряхивании', style: TextStyle(fontWeight: FontWeight.w600)),
+                  subtitle: const Text('Потряси телефон — пойдёт снег'),
+                  secondary: const Icon(Icons.ac_unit_rounded),
+                  value: themeCtrl.shakeSnow,
+                  onChanged: (v) async {
+                    HapticFeedback.lightImpact();
+                    await themeCtrl.toggleShakeSnow(v);
+                    setState(() {});
+                  },
+                ),
+                Divider(height: 1, indent: 16, endIndent: 16, color: cs.outlineVariant.withOpacity(0.3)),
+                SwitchListTile(
                   title: const Text('Режим отличника (5.00)', style: TextStyle(fontWeight: FontWeight.w600)),
                   subtitle: const Text('Все оценки превращаются в пятёрки'),
                   secondary: const Icon(Icons.auto_awesome_rounded),
