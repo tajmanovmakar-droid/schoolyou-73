@@ -28,13 +28,33 @@ class _PinScreenState extends State<PinScreen> {
       if (widget.isSetup) {
         await prefs.setString('user_pin', _pin);
         if (!mounted) return;
-        Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const HomeScreen()));
+        Navigator.pushReplacement(context, PageRouteBuilder(
+          transitionDuration: const Duration(milliseconds: 520),
+          pageBuilder: (_, __, ___) => const HomeScreen(),
+          transitionsBuilder: (_, anim, __, child) {
+            final curved = CurvedAnimation(parent: anim, curve: Curves.easeOutCubic);
+            return FadeTransition(
+              opacity: curved,
+              child: ScaleTransition(scale: Tween<double>(begin: 0.93, end: 1.0).animate(curved), child: child),
+            );
+          },
+        ));
       } else {
         final saved = prefs.getString('user_pin');
         if (_pin == saved) {
           HapticFeedback.mediumImpact();
           if (!mounted) return;
-          Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const HomeScreen()));
+          Navigator.pushReplacement(context, PageRouteBuilder(
+          transitionDuration: const Duration(milliseconds: 520),
+          pageBuilder: (_, __, ___) => const HomeScreen(),
+          transitionsBuilder: (_, anim, __, child) {
+            final curved = CurvedAnimation(parent: anim, curve: Curves.easeOutCubic);
+            return FadeTransition(
+              opacity: curved,
+              child: ScaleTransition(scale: Tween<double>(begin: 0.93, end: 1.0).animate(curved), child: child),
+            );
+          },
+        ));
         } else {
           HapticFeedback.heavyImpact();
           setState(() {
