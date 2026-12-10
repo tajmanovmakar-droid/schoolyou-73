@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>7 имбовых настроек для YouSchool (MD3 Expressive)</title>
+  <style>
+    :root {
+      --bg: #121316;
+      --surface: #1e2025;
+      --surface-hi: #282b32;
+      --primary: #ffb86f;
+      --on-primary: #4a2800;
+      --primary-container: #693c00;
+      --on-primary-container: #ffddb8;
+      --text: #e4e2e6;
+      --muted: #9da0a8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: var(--bg); color: var(--text); padding: 20px 16px 60px; max-width: 520px; margin: 0 auto; }
+    .hdr { background: var(--surface); padding: 20px; border-radius: 28px; margin-bottom: 16px; border: 1px solid rgba(255,255,255,0.06); }
+    .badge { display: inline-block; background: var(--primary-container); color: var(--on-primary-container); font-size: 11px; font-weight: 800; padding: 5px 12px; border-radius: 99px; margin-bottom: 10px; }
+    h1 { font-size: 24px; font-weight: 900; margin-bottom: 6px; }
+    .sub { font-size: 13.5px; color: var(--muted); line-height: 1.4; }
+    .card {
+      background: var(--surface); border-radius: 24px; padding: 18px; margin-bottom: 12px;
+      border: 1px solid rgba(255,255,255,0.06); transition: transform 0.2s cubic-bezier(.34,1.56,.64,1);
+    }
+    .card:active { transform: scale(0.98); }
+    .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .ico {
+      width: 44px; height: 44px; border-radius: 16px; background: var(--primary-container);
+      color: var(--on-primary-container); display: grid; place-items: center; font-size: 20px; flex-shrink: 0;
+    }
+    .info { flex: 1; }
+    .title { font-weight: 800; font-size: 15.5px; margin-bottom: 3px; }
+    .desc { font-size: 12.5px; color: var(--muted); line-height: 1.38; }
+    .toggle {
+      width: 50px; height: 28px; border-radius: 99px; background: var(--surface-hi);
+      position: relative; cursor: pointer; transition: background 0.25s; flex-shrink: 0;
+    }
+    .toggle.on { background: var(--primary); }
+    .toggle::after {
+      content: ''; position: absolute; width: 22px; height: 22px; border-radius: 50%;
+      background: #fff; top: 3px; left: 3px; transition: transform 0.25s cubic-bezier(.34,1.56,.64,1);
+    }
+    .toggle.on::after { transform: translateX(22px); background: var(--on-primary); }
+    .demo-box {
+      margin-top: 12px; padding: 12px; border-radius: 16px; background: var(--surface-hi);
+      font-size: 12.5px; display: none; animation: pop 0.25s ease;
+    }
+    .demo-box.show { display: block; }
+    @keyframes pop { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
+    .pill-row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+    .chip { background: var(--primary-container); color: var(--on-primary-container); padding: 5px 10px; border-radius: 12px; font-weight: 700; font-size: 11.5px; }
+  </style>
+</head>
+<body>
+  <div class="hdr">
+    <div class="badge">KONCEPT • MATERIAL 3 EXPRESSIVE</div>
+    <h1>7 сильных настроек для YouSchool</h1>
+    <p class="sub">Покликай переключатели ниже, чтобы посмотреть вживую, как каждая настройка прокачает приложение.</p>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <div class="ico">🎨</div>
+      <div class="info">
+        <div class="title">1. Авто-тема от оценки дня (Mood Color)</div>
+        <div class="desc">Приложение само меняет палитру: получил 5 — интерфейс золотисто-изумрудный, 3 — спокойный синий.</div>
+      </div>
+      <div class="toggle on" onclick="this.classList.toggle('on'); this.parentElement.nextElementSibling.classList.toggle('show')"></div>
+    </div>
+    <div class="demo-box show">
+      <div class="pill-row">
+        <span class="chip" style="background:#1b4332;color:#b7e4c7">Пятёрка -> Изумруд</span>
+        <span class="chip" style="background:#2b4678;color:#d8e2ff">Четвёрка -> Индиго</span>
+        <span class="chip" style="background:#693c00;color:#ffddb8">Тройка -> Янтарь</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <div class="ico">🕶️</div>
+      <div class="info">
+        <div class="title">2. Режим «Анти-палево» (Stealth Blur)</div>
+        <div class="desc">Прячет плохие оценки (2 и 3) за матовым стеклом — открываются только по удержанию пальца.</div>
+      </div>
+      <div class="toggle" onclick="this.classList.toggle('on'); this.parentElement.nextElementSibling.classList.toggle('show')"></div>
+    </div>
+    <div class="demo-box">Двойки и тройки превращаются в размытые капсулы «•••», пока ты сам не зажмёшь карточку.</div>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <div class="ico">🧱</div>
+      <div class="info">
+        <div class="title">3. Конструктор Главного экрана (Блоки)</div>
+        <div class="desc">Меняй местами часы, погоду, быстрый дневник и новости перетаскиванием или отключай лишнее.</div>
+      </div>
+      <div class="toggle" onclick="this.classList.toggle('on'); this.parentElement.nextElementSibling.classList.toggle('show')"></div>
+    </div>
+    <div class="demo-box">Порядок карточек: [1. Часы MD3] -> [2. Погода] -> [3. Быстрый переход] -> [4. Новости].</div>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <div class="ico">🔔</div>
+      <div class="info">
+        <div class="title">4. Умный тихий режим на уроках</div>
+        <div class="desc">Автоматически включает вибро/беззвучный по расписанию звонков и возвращает звук на перемене.</div>
+      </div>
+      <div class="toggle" onclick="this.classList.toggle('on'); this.parentElement.nextElementSibling.classList.toggle('show')"></div>
+    </div>
+    <div class="demo-box">Синхронизация с твоим расписанием звонков: 08:00–08:40 тишина, 08:40–08:50 звук включён.</div>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <div class="ico">⚡</div>
+      <div class="info">
+        <div class="title">5. Режим 120 Гц / Экономия батареи</div>
+        <div class="desc">Отключает фоновые размытые печеньки и волны при заряде ниже 15% (как на твоём скрине — 12%).</div>
+      </div>
+      <div class="toggle on" onclick="this.classList.toggle('on'); this.parentElement.nextElementSibling.classList.toggle('show')"></div>
+    </div>
+    <div class="demo-box show">При заряде &lt;15% автоматически отключает тяжёлый блюр и фоновую анимацию для экономии АКБ.</div>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <div class="ico">📱</div>
+      <div class="info">
+        <div class="title">6. Смена иконки приложения на рабочем столе</div>
+        <div class="desc">Выбор между 4 иконками прямо из настроек: Классическая, Неон Pixel, Монохром и Золотая 5.0.</div>
+      </div>
+      <div class="toggle" onclick="this.classList.toggle('on'); this.parentElement.nextElementSibling.classList.toggle('show')"></div>
+    </div>
+    <div class="demo-box">Переключение Android Activity-Alias без переустановки приложения.</div>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <div class="ico">🎭</div>
+      <div class="info">
+        <div class="title">7. Фейк-PIN («Гостевой вход»)</div>
+        <div class="desc">Вводишь запасной PIN — открывается резервный дневник с идеальными оценками, если телефон попросили проверить.</div>
+      </div>
+      <div class="toggle" onclick="this.classList.toggle('on'); this.parentElement.nextElementSibling.classList.toggle('show')"></div>
+    </div>
+    <div class="demo-box">Основной PIN открывает реальный дневник, второй PIN — включает режим 5.00 без палева.</div>
+  </div>
+</body>
+</html>
