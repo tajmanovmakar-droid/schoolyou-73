@@ -394,7 +394,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     if (mounted) setState(() => _lastSync = prefs.getString('last_sync_time') ?? '');
     final ok = await SgoBackgroundSync.refreshDiary(context, studentName: _studentName);
     if (ok && mounted) {
-      await _loadAll();
+      await _loadRealData();
       final p2 = await SharedPreferences.getInstance();
       if (mounted) setState(() => _lastSync = p2.getString('last_sync_time') ?? '');
     }
