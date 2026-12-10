@@ -118,7 +118,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   IconData _codeToIcon(int c) {
     if (c == 0) return Icons.wb_sunny_rounded;
-    if (c <= 3) return Icons.partly_cloudy_day_rounded;
+    if (c <= 3) return Icons.cloud_rounded;
     if (c <= 67) return Icons.water_drop_rounded;
     if (c <= 86) return Icons.ac_unit_rounded;
     return Icons.thunderstorm_rounded;

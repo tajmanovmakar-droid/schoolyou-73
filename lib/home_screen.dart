@@ -459,19 +459,16 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                         _pageCtrl.animateToPage(1, duration: const Duration(milliseconds: 420), curve: Curves.easeOutBack);
                       },
                     ),
-                    _buildDiaryView(cs),
+                    _buildDiaryList(cs),
                     _buildSubjectsGrades(cs),
                     CalendarScreen(
-                      days: _days,
-                      onSelectDate: (isoDate) {
-                        final idx = _days.indexWhere((d) => d.isoDate == isoDate);
-                        if (idx != -1) {
-                          setState(() {
-                            _selectedDayIdx = idx;
-                            _tab = 1;
-                          });
-                          _pageCtrl.animateToPage(1, duration: const Duration(milliseconds: 420), curve: Curves.easeOutBack);
-                        }
+                      loadedDays: _days,
+                      onSelectDayIndex: (idx) {
+                        setState(() {
+                          _selectedDayIdx = idx;
+                          _tab = 1;
+                        });
+                        _pageCtrl.animateToPage(1, duration: const Duration(milliseconds: 420), curve: Curves.easeOutBack);
                       },
                     ),
                   ],
