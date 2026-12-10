@@ -37,6 +37,7 @@ class SettingsSheet extends StatefulWidget {
 
 class _SettingsSheetState extends State<SettingsSheet> with SingleTickerProviderStateMixin {
   late bool _god;
+  int _iconTick = 0;
   late final AnimationController _spinCtrl;
 
   @override
@@ -76,7 +77,7 @@ class _SettingsSheetState extends State<SettingsSheet> with SingleTickerProvider
               CircleAvatar(
                 radius: 16,
                 backgroundColor: active ? cs.primary : cs.surfaceContainerHighest,
-                child: Icon(icon, size: 17, color: active ? cs.onPrimary : cs.onSurfaceVariant),
+                child: AnimatedActionIcon(icon: icon, size: 17, color: active ? cs.onPrimary : cs.onSurfaceVariant, trigger: active ? 1 : 0, motion: 'spin'),
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -220,9 +221,9 @@ class _SettingsSheetState extends State<SettingsSheet> with SingleTickerProvider
                           foregroundColor: Colors.white,
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
                         ),
-                        onPressed: () => _openExternal(tgUrl),
-                        icon: const Icon(Icons.send_rounded, size: 18),
-                        label: const Text('Канал @YouSchoolMD3', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5)),
+                        onPressed: () async { setState(() => _iconTick++); await Future.delayed(const Duration(milliseconds: 260)); _openExternal(tgUrl); },
+                        icon: AnimatedActionIcon(icon: Icons.send_rounded, color: Colors.white, size: 18, trigger: _iconTick, motion: 'fly'),
+                        label: const Text('Канал TG', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -234,8 +235,8 @@ class _SettingsSheetState extends State<SettingsSheet> with SingleTickerProvider
                           foregroundColor: Colors.white,
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
                         ),
-                        onPressed: () => _openExternal(repoUrl),
-                        icon: const Icon(Icons.code_rounded, size: 18),
+                        onPressed: () async { setState(() => _iconTick++); await Future.delayed(const Duration(milliseconds: 240)); _openExternal(repoUrl); },
+                        icon: AnimatedActionIcon(icon: Icons.code_rounded, color: Colors.white, size: 18, trigger: _iconTick, motion: 'spin'),
                         label: const Text('Исходники', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
                       ),
                     ),

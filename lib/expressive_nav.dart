@@ -252,7 +252,7 @@ Future<T?> showPixelSheet<T>({
     barrierDismissible: true,
     barrierLabel: 'Закрыть',
     barrierColor: Colors.black.withOpacity(0.32),
-    transitionDuration: const Duration(milliseconds: 380),
+    transitionDuration: const Duration(milliseconds: 460),
     pageBuilder: (ctx, _, __) {
       final cs = Theme.of(ctx).colorScheme;
       return Align(
@@ -282,7 +282,7 @@ Future<T?> showPixelSheet<T>({
       return BackdropFilter(
         filter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
         child: SlideTransition(
-          position: Tween<Offset>(begin: const Offset(0, 0.25), end: Offset.zero).animate(curved),
+          position: Tween<Offset>(begin: const Offset(0, 0.32), end: Offset.zero).animate(CurvedAnimation(parent: anim, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic)),
           child: FadeTransition(
             opacity: CurvedAnimation(parent: anim, curve: Curves.easeOut),
             child: child,
@@ -291,4 +291,72 @@ Future<T?> showPixelSheet<T>({
       );
     },
   );
+}
+
+
+class AnimatedActionIcon extends StatefulWidget {
+  final IconData icon;
+  final Color color;
+  final double size;
+  final int trigger;
+  final String motion; // 'fly', 'ring', 'spin'
+  const AnimatedActionIcon({
+    super.key,
+    required this.icon,
+    required this.color,
+    this.size = 20,
+    required this.trigger,
+    this.motion = 'spin',
+  });
+
+  @override
+  State<AnimatedActionIcon> createState() => _AnimatedActionIconState();
+}
+
+class _AnimatedActionIconState extends State<AnimatedActionIcon> with SingleTickerProviderStateMixin {
+  late final AnimationController _ctrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 520));
+  }
+
+  @override
+  void didUpdateWidget(AnimatedActionIcon old) {
+    super.didUpdateWidget(old);
+    if (widget.trigger != old.trigger) {
+      _ctrl.forward(from: 0.0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _ctrl,
+      builder: (_, child) {
+        final t = _ctrl.value;
+        if (widget.motion == 'fly') {
+          final wave = t < 0.5 ? (t * 2) : ((1.0 - t) * 2);
+          return Transform.translate(
+            offset: Offset(wave * 10, -wave * 10),
+            child: Transform.scale(scale: 1.0 + wave * 0.22, child: child),
+          );
+        } else if (widget.motion == 'ring') {
+          final angle = (t < 0.5 ? (t * 2 - 0.5) : ((1 - t) * 2 - 0.5)) * 0.55;
+          return Transform.rotate(angle: t == 0 || t == 1 ? 0 : angle, child: child);
+        } else {
+          final rot = Curves.easeOutBack.transform(t) * 6.283;
+          return Transform.rotate(angle: rot, child: child);
+        }
+      },
+      child: Icon(widget.icon, color: widget.color, size: widget.size),
+    );
+  }
 }
