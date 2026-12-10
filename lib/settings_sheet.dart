@@ -1,11 +1,14 @@
-import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'main.dart';
 import 'auth_screens.dart';
 import 'pin_screen.dart';
 import 'sgo_api.dart';
+import 'scroll_roulette.dart';
+import 'expressive_nav.dart';
+import 'appearance_sheet.dart';
 
 class SettingsSheet extends StatefulWidget {
   final String studentName;
@@ -33,100 +36,93 @@ class SettingsSheet extends StatefulWidget {
 
 class _SettingsSheetState extends State<SettingsSheet> {
   late bool _god;
+  String _channelUrl = 'https://t.me';
 
   @override
   void initState() {
     super.initState();
     _god = widget.godMode;
+    SharedPreferences.getInstance().then((p) {
+      if (mounted) setState(() => _channelUrl = p.getString('pref_channel_url') ?? 'https://t.me');
+    });
   }
 
-  Widget _sectionCard(ColorScheme cs, {required IconData icon, required String title, required String subtitle, required List<Widget> children, bool initiallyExpanded = false}) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      decoration: BoxDecoration(
-        color: cs.surfaceContainerHighest.withOpacity(0.45),
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: cs.outlineVariant.withOpacity(0.3)),
+  Future<void> _openExternal(String url) async {
+    await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+  }
+
+  void _editChannelLink() {
+    final ctrl = TextEditingController(text: _channelUrl);
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        title: const Text('Ссылка на Telegram-канал'),
+        content: TextField(controller: ctrl, decoration: const InputDecoration(hintText: 'https://t.me')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Отмена')),
+          FilledButton(
+            onPressed: () async {
+              var u = ctrl.text.trim();
+              if (u.isNotEmpty && !u.startsWith('http')) u = 'https://$u';
+              final p = await SharedPreferences.getInstance();
+              await p.setString('pref_channel_url', u);
+              if (mounted) setState(() => _channelUrl = u);
+              if (ctx.mounted) Navigator.pop(ctx);
+            },
+            child: const Text('Сохранить'),
+          ),
+        ],
       ),
-      child: Theme(
-        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-        child: ExpansionTile(
-          initiallyExpanded: initiallyExpanded,
-          leading: CircleAvatar(backgroundColor: cs.primaryContainer, child: Icon(icon, color: cs.onPrimaryContainer, size: 20)),
-          title: Text(title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-          subtitle: Text(subtitle, style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
-          childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-          children: children,
+    );
+  }
+
+  Widget _quickPill(ColorScheme cs, {required IconData icon, required String label, required bool active, required String info, required VoidCallback onTap}) {
+    final bg = active ? const Color(0xFF1D1F24) : cs.surfaceContainerHighest.withOpacity(0.65);
+    final fg = active ? Colors.white : cs.onSurface;
+    return Expanded(
+      child: GestureDetector(
+        onTap: () {
+          if (themeCtrl.hapticsEnabled) HapticFeedback.selectionClick();
+          onTap();
+        },
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 240),
+          height: 52,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(18)),
+          child: Row(
+            children: [
+              Icon(icon, size: 19, color: fg),
+              const SizedBox(width: 8),
+              Expanded(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: fg))),
+              GestureDetector(
+                onTap: () => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(info), duration: const Duration(seconds: 2))),
+                child: Icon(Icons.info_rounded, size: 18, color: fg.withOpacity(0.55)),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 
-  void _showExcuseGenerator() {
-    final excuses = [
-      'Сетевой город лёг на техработы ровно в тот момент, когда я открыл домашнее задание.',
-      'Я всё решил в черновике, но кот решил, что это его новая подстилка.',
-      'Ссылка на цифровой урок выдала ошибку, а без неё задание было неполным.',
-      'Вчера вечером свет моргнул, и несохранённый файл пропал.',
-      'Я сделал задание на следующий урок, перепутав расписание в дневнике.',
-    ];
-    String current = excuses[Random().nextInt(excuses.length)];
-    showDialog(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDlg) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
-          title: const Text('🎲 Генератор отмазок'),
-          content: Text('«$current»', style: const TextStyle(fontSize: 15.5, height: 1.4)),
-          actions: [
-            TextButton(
-              onPressed: () {
-                Clipboard.setData(ClipboardData(text: current));
-                Navigator.pop(ctx);
-                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Скопировано в буфер!')));
-              },
-              child: const Text('Скопировать'),
-            ),
-            FilledButton(
-              onPressed: () => setDlg(() => current = excuses[Random().nextInt(excuses.length)]),
-              child: const Text('Ещё вариант'),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  void _showFunnyReport(String totalAvg, int fivesCount) {
-    final styles = [
-      ('📜 Царская грамота', 'Бью челом, государь! Спешу донести до светлых очей Ваших, что в сем триместре в грамоте моей ученической числится средний балл $totalAvg, а пятёрок полновесных стяжал я $fivesCount штук. Слово моё твёрдо!'),
-      ('🎩 Светский XIX век', 'Милостивый государь! Позвольте засвидетельствовать моё глубочайшее почтение и уведомить Вас, что на поприще наук я достиг балла $totalAvg, заслужив $fivesCount высших похвал. Честь имею!'),
-      ('⚔️ Рыцарский указ', 'Слушайте все, кто в замке! Умом и усердием одолел я все испытания триместра, удержав средний балл $totalAvg и добыв $fivesCount золотых пятёрок. Да будет так!'),
-      ('💰 Купеческое слово', 'Почтеннейший! Докладываю без утайки: дело идёт исправно — средний балл вытянул на $totalAvg, да пятёрок в сундук сложил ровно $fivesCount. Слово купеческое!'),
-      ('🚩 Советский рапорт', 'Товарищ! Рапортую о выполнении учебного плана: средний балл составляет $totalAvg, получено $fivesCount отличных оценок, выполнено ${widget.doneHwCount} домашних заданий!'),
-    ];
-    int idx = 0;
-    showDialog(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDlg) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
-          title: Text(styles[idx].$1),
-          content: Text('«${styles[idx].$2}»', style: const TextStyle(fontSize: 15.5, height: 1.4)),
-          actions: [
-            TextButton(
-              onPressed: () {
-                Clipboard.setData(ClipboardData(text: styles[idx].$2));
-                Navigator.pop(ctx);
-                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Грамота скопирована!')));
-              },
-              child: const Text('Скопировать'),
-            ),
-            FilledButton(
-              onPressed: () => setDlg(() => idx = (idx + 1) % styles.length),
-              child: const Text('Другой слог'),
-            ),
-          ],
+  Widget _gridTile(ColorScheme cs, {required String title, required IconData icon, required Color accent, required VoidCallback onTap}) {
+    return Expanded(
+      child: BouncyPress(
+        onTap: onTap,
+        child: Container(
+          height: 102,
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(color: cs.surfaceContainerHighest.withOpacity(0.55), borderRadius: BorderRadius.circular(22)),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Align(alignment: Alignment.topRight, child: Icon(icon, size: 28, color: accent)),
+              Text(title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+            ],
+          ),
         ),
       ),
     );
@@ -136,16 +132,7 @@ class _SettingsSheetState extends State<SettingsSheet> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final isDark = themeCtrl.mode == ThemeMode.dark;
-    final palette = [
-      (const Color(0xFF3B5BA9), 'Индиго'),
-      (const Color(0xFF2D6A4F), 'Изумруд'),
-      (const Color(0xFF6B4FA8), 'Аметист'),
-      (const Color(0xFF9C4138), 'Терракот'),
-      (const Color(0xFF006874), 'Бирюза'),
-      (const Color(0xFF8C5000), 'Янтарь'),
-      (const Color(0xFFAD1457), 'Рубин'),
-      (const Color(0xFF2E7D32), 'Хвоя'),
-    ];
+    final dots = [const Color(0xFF1D1F24), const Color(0xFF3B5BA9), const Color(0xFF2D6A4F), const Color(0xFFAD1457)];
 
     final graded = widget.grades.where((g) => g.items.isNotEmpty).toList();
     final totalAvg = _god ? '5.00' : (graded.isEmpty ? '—' : (graded.map((g) => g.average).reduce((a, b) => a + b) / graded.length).toStringAsFixed(2));
@@ -153,308 +140,289 @@ class _SettingsSheetState extends State<SettingsSheet> {
         ? widget.grades.fold<int>(0, (s, g) => s + (g.items.isEmpty ? 2 : g.items.length))
         : widget.grades.fold<int>(0, (s, g) => s + g.items.where((m) => m.value == 5).length);
 
+    final repoUrl = ['https:', '', 'github.com', 'tajmanovmakar-droid', 'schoolyou-73'].join('/');
+
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(20, 4, 20, 34),
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 30),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              CircleAvatar(
-                radius: 26,
-                backgroundColor: cs.primaryContainer,
-                child: Text(widget.studentName.isNotEmpty ? widget.studentName[0] : 'У', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: cs.onPrimaryContainer)),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+          Container(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 18),
+            decoration: BoxDecoration(color: const Color(0xFF1A1C1E), borderRadius: BorderRadius.circular(30)),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
                   children: [
-                    Text(widget.studentName, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
-                    Text('Регион ${themeCtrl.regionCode} • ${themeCtrl.regionName}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant)),
+                    CircleAvatar(
+                      radius: 18,
+                      backgroundColor: Colors.white12,
+                      child: IconButton(padding: EdgeInsets.zero, icon: const Icon(Icons.arrow_back_rounded, color: Colors.white, size: 19), onPressed: () => Navigator.pop(context)),
+                    ),
+                    const SizedBox(width: 10),
+                    CircleAvatar(
+                      radius: 17,
+                      backgroundColor: cs.primaryContainer,
+                      child: Text(widget.studentName.isNotEmpty ? widget.studentName[0] : 'У', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 14, color: cs.onPrimaryContainer)),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(widget.studentName, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 15)),
+                    ),
+                    CircleAvatar(
+                      radius: 18,
+                      backgroundColor: Colors.white12,
+                      child: IconButton(
+                        padding: EdgeInsets.zero,
+                        icon: Icon(isDark ? Icons.dark_mode_rounded : Icons.light_mode_rounded, color: Colors.white, size: 18),
+                        onPressed: () {
+                          themeCtrl.toggleTheme(Offset(MediaQuery.of(context).size.width / 2, 120));
+                          setState(() {});
+                        },
+                      ),
+                    ),
                   ],
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              Expanded(
-                child: Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(color: cs.primaryContainer, borderRadius: BorderRadius.circular(20)),
-                  child: Column(children: [
-                    Text(totalAvg, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: cs.onPrimaryContainer)),
-                    Text('Общий балл', style: TextStyle(fontSize: 11, color: cs.onPrimaryContainer.withOpacity(0.8))),
-                  ]),
+                const SizedBox(height: 18),
+                const Row(
+                  children: [
+                    Icon(Icons.menu_book_rounded, color: Colors.white, size: 34),
+                    SizedBox(width: 10),
+                    Text('YouSchool', style: TextStyle(color: Colors.white, fontSize: 32, fontWeight: FontWeight.w900, letterSpacing: -0.8)),
+                  ],
                 ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(color: cs.secondaryContainer, borderRadius: BorderRadius.circular(20)),
-                  child: Column(children: [
-                    Text('$fivesCount', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: cs.onSecondaryContainer)),
-                    Text('Пятёрок', style: TextStyle(fontSize: 11, color: cs.onSecondaryContainer.withOpacity(0.8))),
-                  ]),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(color: cs.tertiaryContainer, borderRadius: BorderRadius.circular(20)),
-                  child: Column(children: [
-                    Text('${widget.doneHwCount}', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: cs.onTertiaryContainer)),
-                    Text('ДЗ сделано', style: TextStyle(fontSize: 11, color: cs.onTertiaryContainer.withOpacity(0.8))),
-                  ]),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          _sectionCard(
-            cs,
-            icon: Icons.palette_rounded,
-            title: 'Кастом',
-            subtitle: 'Палитры, тема, размытие и живые обои',
-            initiallyExpanded: true,
-            children: [
-              SizedBox(
-                height: 48,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  itemCount: palette.length,
-                  separatorBuilder: (_, __) => const SizedBox(width: 8),
-                  itemBuilder: (_, idx) {
-                    final item = palette[idx];
-                    final selected = themeCtrl.seed.value == item.$1.value;
-                    return GestureDetector(
-                      onTapDown: (d) {
-                        HapticFeedback.selectionClick();
-                        themeCtrl.setSeed(item.$1, d.globalPosition);
-                        setState(() {});
-                      },
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 260),
-                        curve: Curves.easeOutBack,
-                        width: selected ? 88 : 44,
-                        height: 44,
-                        decoration: BoxDecoration(
-                          color: item.$1,
-                          borderRadius: BorderRadius.circular(22),
-                          border: selected ? Border.all(color: cs.onSurface, width: 2.5) : null,
-                        ),
-                        child: Center(
-                          child: selected ? Text(item.$2, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 11.5)) : const SizedBox.shrink(),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(
+                      child: GestureDetector(
+                        onLongPress: _editChannelLink,
+                        onTap: () => _openExternal(_channelUrl),
+                        child: Container(
+                          height: 62,
+                          decoration: BoxDecoration(color: const Color(0xFF1982D8), borderRadius: BorderRadius.circular(18)),
+                          child: const Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(Icons.send_rounded, color: Colors.white, size: 22),
+                              SizedBox(height: 3),
+                              Text('Канал', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13)),
+                            ],
+                          ),
                         ),
                       ),
-                    );
-                  },
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: GestureDetector(
+                        onTap: () => _openExternal(repoUrl),
+                        child: Container(
+                          height: 62,
+                          decoration: BoxDecoration(color: const Color(0xFFEF6C00), borderRadius: BorderRadius.circular(18)),
+                          child: const Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(Icons.account_tree_rounded, color: Colors.white, size: 22),
+                              SizedBox(height: 3),
+                              Text('Исходники', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13)),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-              const SizedBox(height: 8),
-              SwitchListTile(
-                title: const Text('Тёмная тема', style: TextStyle(fontWeight: FontWeight.w600)),
-                secondary: Icon(isDark ? Icons.dark_mode_rounded : Icons.light_mode_rounded),
-                value: isDark,
-                onChanged: (_) {
-                  themeCtrl.toggleTheme(Offset(MediaQuery.of(context).size.width / 2, 120));
-                  setState(() {});
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              _quickPill(
+                cs,
+                icon: Icons.auto_awesome_rounded,
+                label: 'Режим 5.00',
+                active: _god,
+                info: 'Режим отличника: превращает все оценки в пятёрки',
+                onTap: () async {
+                  final next = !_god;
+                  setState(() => _god = next);
+                  widget.onGodModeChanged(next);
+                  final p = await SharedPreferences.getInstance();
+                  await p.setBool('pref_god_mode', next);
                 },
               ),
-              SwitchListTile(
-                title: const Text('Размытие фона (Blur)', style: TextStyle(fontWeight: FontWeight.w600)),
-                secondary: const Icon(Icons.lens_blur_rounded),
-                value: themeCtrl.glassBlur,
-                onChanged: (v) async {
-                  await themeCtrl.setBoolPref('pref_glass_blur', v);
-                  setState(() {});
-                },
-              ),
-              SwitchListTile(
-                title: const Text('Живые обои Pixel (печеньки)', style: TextStyle(fontWeight: FontWeight.w600)),
-                secondary: const Icon(Icons.blur_on_rounded),
-                value: themeCtrl.liveWallpaper,
-                onChanged: (v) async {
-                  await themeCtrl.setBoolPref('pref_live_wallpaper', v);
-                  setState(() {});
-                },
-              ),
-              SwitchListTile(
-                title: const Text('Тактильная вибрация (Haptics)', style: TextStyle(fontWeight: FontWeight.w600)),
-                secondary: const Icon(Icons.vibration_rounded),
-                value: themeCtrl.hapticsEnabled,
-                onChanged: (v) async {
-                  await themeCtrl.setBoolPref('pref_haptics', v);
+              const SizedBox(width: 8),
+              _quickPill(
+                cs,
+                icon: Icons.ac_unit_rounded,
+                label: 'Снег ❄️',
+                active: themeCtrl.shakeSnow,
+                info: 'Потряси телефон — по экрану пойдёт снег',
+                onTap: () async {
+                  await themeCtrl.setBoolPref('pref_shake_snow', !themeCtrl.shakeSnow);
                   setState(() {});
                 },
               ),
             ],
           ),
-          _sectionCard(
-            cs,
-            icon: Icons.school_rounded,
-            title: 'Учение',
-            subtitle: 'Регион, целевой балл, звонки и отчёт',
+          const SizedBox(height: 8),
+          Row(
             children: [
-              ListTile(
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-                tileColor: cs.secondaryContainer.withOpacity(0.55),
-                leading: const Icon(Icons.public_rounded),
-                title: const Text('Регион России', style: TextStyle(fontWeight: FontWeight.w700)),
-                subtitle: Text('${themeCtrl.regionCode} • ${themeCtrl.regionName}'),
-                trailing: const Icon(Icons.chevron_right_rounded),
+              _quickPill(
+                cs,
+                icon: Icons.blur_on_rounded,
+                label: 'Обои Pixel',
+                active: themeCtrl.liveWallpaper,
+                info: 'Анимированные размытые фигуры Material You на фоне',
+                onTap: () async {
+                  await themeCtrl.setBoolPref('pref_live_wallpaper', !themeCtrl.liveWallpaper);
+                  setState(() {});
+                },
+              ),
+              const SizedBox(width: 8),
+              _quickPill(
+                cs,
+                icon: Icons.lens_blur_rounded,
+                label: 'Блюр фона',
+                active: themeCtrl.glassBlur,
+                info: 'Размытие заднего плана при открытии карточек',
+                onTap: () async {
+                  await themeCtrl.setBoolPref('pref_glass_blur', !themeCtrl.glassBlur);
+                  setState(() {});
+                },
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          BouncyPress(
+            onTap: () => showPixelSheet(
+              context: context,
+              builder: (_) => AppearanceSheet(onStartMorphDemo: widget.onStartMorphDemo),
+            ),
+            child: Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(color: cs.surfaceContainerHighest.withOpacity(0.55), borderRadius: BorderRadius.circular(24)),
+              child: Column(
+                children: [
+                  Row(
+                    children: [
+                      const Expanded(child: Text('Оформление', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800))),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          const Text('Aa', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900)),
+                          const SizedBox(height: 4),
+                          Row(
+                            children: dots.map((c) {
+                              return GestureDetector(
+                                onTapDown: (d) {
+                                  themeCtrl.setSeed(c, d.globalPosition);
+                                  setState(() {});
+                                },
+                                child: Container(
+                                  width: 15,
+                                  height: 15,
+                                  margin: const EdgeInsets.only(left: 5),
+                                  decoration: BoxDecoration(
+                                    color: c,
+                                    shape: BoxShape.circle,
+                                    border: themeCtrl.seed.value == c.value ? Border.all(color: cs.onSurface, width: 2) : null,
+                                  ),
+                                ),
+                              );
+                            }).toList(),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(width: 12),
+                      CircleAvatar(
+                        radius: 22,
+                        backgroundColor: cs.surfaceContainerHigh,
+                        child: const Icon(Icons.settings_rounded, size: 20),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  Container(
+                    width: double.infinity,
+                    height: 42,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(color: const Color(0xFF1D1F24), borderRadius: BorderRadius.circular(14)),
+                    child: const Text('MD3', style: TextStyle(fontWeight: FontWeight.w800, color: Colors.white, letterSpacing: 0.5)),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              _gridTile(
+                cs,
+                title: 'Регион (${themeCtrl.regionCode})',
+                icon: Icons.public_rounded,
+                accent: cs.primary,
                 onTap: () => showRegionPickerSheet(context, () => setState(() {})),
               ),
-              const SizedBox(height: 8),
-              Text('Целевой средний балл: ${themeCtrl.targetAvg.toStringAsFixed(2)}', style: const TextStyle(fontWeight: FontWeight.w700)),
-              Slider(
-                value: themeCtrl.targetAvg,
-                min: 3.50,
-                max: 4.80,
-                divisions: 13,
-                label: themeCtrl.targetAvg.toStringAsFixed(2),
-                onChanged: (v) async {
-                  await themeCtrl.setTargetAvg(double.parse(v.toStringAsFixed(2)));
-                  setState(() {});
-                },
-              ),
-              Row(
-                children: [
-                  Expanded(
-                    child: FilledButton.tonalIcon(
-                      style: FilledButton.styleFrom(minimumSize: const Size(0, 46)),
-                      onPressed: () {
-                        Navigator.pop(context);
-                        widget.onOpenBells();
-                      },
-                      icon: const Icon(Icons.notifications_active_rounded, size: 18),
-                      label: const Text('Звонки'),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: FilledButton.tonalIcon(
-                      style: FilledButton.styleFrom(minimumSize: const Size(0, 46)),
-                      onPressed: () {
-                        final report = '📊 Мои успехи в YouSchool:\n• Общий средний балл: $totalAvg\n• Пятёрок за триместр: $fivesCount\n• Выполнено ДЗ: ${widget.doneHwCount}';
-                        Clipboard.setData(ClipboardData(text: report));
-                        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Сводка успеваемости скопирована!')));
-                      },
-                      icon: const Icon(Icons.share_rounded, size: 18),
-                      label: const Text('Отчёт'),
-                    ),
-                  ),
-                ],
+              const SizedBox(width: 10),
+              _gridTile(
+                cs,
+                title: 'Успехи 📜',
+                icon: Icons.history_edu_rounded,
+                accent: const Color(0xFFEF6C00),
+                onTap: () => showPixelSheet(
+                  context: context,
+                  builder: (_) => HistoricalReportRoulette(totalAvg: totalAvg, fivesCount: fivesCount, doneHw: widget.doneHwCount),
+                ),
               ),
             ],
           ),
-          _sectionCard(
-            cs,
-            icon: Icons.emoji_emotions_rounded,
-            title: 'Смешнявки',
-            subtitle: 'Пятёрки 5.00, снег, отмазки и грамоты успехов',
+          const SizedBox(height: 10),
+          Row(
             children: [
-              SwitchListTile(
-                title: const Text('Режим отличника (5.00)', style: TextStyle(fontWeight: FontWeight.w600)),
-                subtitle: const Text('Превращает все оценки в пятёрки'),
-                secondary: const Icon(Icons.auto_awesome_rounded),
-                value: _god,
-                onChanged: (v) async {
-                  setState(() => _god = v);
-                  widget.onGodModeChanged(v);
-                  final prefs = await SharedPreferences.getInstance();
-                  await prefs.setBool('pref_god_mode', v);
-                },
-              ),
-              SwitchListTile(
-                title: const Text('Снег при встряхивании ❄️', style: TextStyle(fontWeight: FontWeight.w600)),
-                subtitle: const Text('Потряси телефон — пойдёт снег'),
-                secondary: const Icon(Icons.ac_unit_rounded),
-                value: themeCtrl.shakeSnow,
-                onChanged: (v) async {
-                  await themeCtrl.setBoolPref('pref_shake_snow', v);
-                  setState(() {});
-                },
-              ),
-              Row(
-                children: [
-                  Expanded(
-                    child: FilledButton.tonalIcon(
-                      style: FilledButton.styleFrom(minimumSize: const Size(0, 46)),
-                      onPressed: _showExcuseGenerator,
-                      icon: const Icon(Icons.casino_rounded, size: 18),
-                      label: const Text('Отмазка'),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: FilledButton.tonalIcon(
-                      style: FilledButton.styleFrom(minimumSize: const Size(0, 46)),
-                      onPressed: () => _showFunnyReport(totalAvg, fivesCount),
-                      icon: const Icon(Icons.history_edu_rounded, size: 18),
-                      label: const Text('Успехи 📜'),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              FilledButton.tonalIcon(
-                style: FilledButton.styleFrom(minimumSize: const Size(double.infinity, 46)),
-                onPressed: () {
+              _gridTile(
+                cs,
+                title: 'Защита входа',
+                icon: Icons.lock_rounded,
+                accent: cs.onSurface,
+                onTap: () {
                   Navigator.pop(context);
-                  widget.onStartMorphDemo();
+                  Navigator.push(context, MaterialPageRoute(builder: (_) => const PinScreen(isSetup: true)));
                 },
-                icon: const Icon(Icons.timer_rounded, size: 18),
-                label: const Text('Тест морфинга фигур (15 сек)'),
+              ),
+              const SizedBox(width: 10),
+              _gridTile(
+                cs,
+                title: 'Звонки',
+                icon: Icons.notifications_rounded,
+                accent: cs.onSurface,
+                onTap: () {
+                  Navigator.pop(context);
+                  widget.onOpenBells();
+                },
               ),
             ],
           ),
-          _sectionCard(
-            cs,
-            icon: Icons.security_rounded,
-            title: 'Система',
-            subtitle: 'PIN-код и выход из аккаунта',
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(minimumSize: const Size(0, 46)),
-                      onPressed: () {
-                        Navigator.pop(context);
-                        Navigator.push(context, MaterialPageRoute(builder: (_) => const PinScreen(isSetup: true)));
-                      },
-                      icon: const Icon(Icons.pin_rounded, size: 18),
-                      label: const Text('Сменить PIN'),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: FilledButton.icon(
-                      style: FilledButton.styleFrom(minimumSize: const Size(0, 46), backgroundColor: cs.errorContainer, foregroundColor: cs.onErrorContainer),
-                      onPressed: () async {
-                        final prefs = await SharedPreferences.getInstance();
-                        await prefs.remove('user_pin');
-                        await prefs.remove('diary_json');
-                        SgoApi.rawDiaryJson = '';
-                        if (!context.mounted) return;
-                        Navigator.pop(context);
-                        Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const LoginScreen()));
-                      },
-                      icon: const Icon(Icons.logout_rounded, size: 18),
-                      label: const Text('Выйти'),
-                    ),
-                  ),
-                ],
-              ),
-            ],
+          const SizedBox(height: 10),
+          FilledButton.tonalIcon(
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(double.infinity, 48),
+              backgroundColor: cs.errorContainer,
+              foregroundColor: cs.onErrorContainer,
+            ),
+            onPressed: () async {
+              final prefs = await SharedPreferences.getInstance();
+              await prefs.remove('user_pin');
+              await prefs.remove('diary_json');
+              SgoApi.rawDiaryJson = '';
+              if (!context.mounted) return;
+              Navigator.pop(context);
+              Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const LoginScreen()));
+            },
+            icon: const Icon(Icons.logout_rounded, size: 18),
+            label: const Text('Выйти из аккаунта'),
           ),
-          const SizedBox(height: 6),
-          Center(child: Text('YouSchool • Material 3 Expressive', style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant))),
         ],
       ),
     );

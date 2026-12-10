@@ -477,7 +477,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
           ShakeSnowOverlay(enabled: themeCtrl.shakeSnow),
         ],
       ),
-      bottomNavigationBar: ExpressiveFloatingPill(
+      bottomNavigationBar: themeCtrl.navOnTop ? null : ExpressiveFloatingPill(
         currentIndex: _tab,
         hwLeftCount: _days.isEmpty ? 0 : _days[_selectedDayIdx.clamp(0, _days.length - 1)].lessons.where((l) => !l.isWindow && !_doneHw.contains(l.uid)).length,
         onSelect: (i) {

@@ -15,7 +15,10 @@ class ThemeController extends ChangeNotifier {
   bool shakeSnow = true;
   bool hapticsEnabled = true;
   bool glassBlur = true;
-  bool compactCards = false;
+  bool showNewsOnHome = true;
+  bool navOnTop = false;
+  double fontScale = 1.0;
+  String fontFamily = 'Default';
   double targetAvg = 4.50;
 
   String regionCode = '73';
@@ -30,7 +33,10 @@ class ThemeController extends ChangeNotifier {
     shakeSnow = prefs.getBool('pref_shake_snow') ?? true;
     hapticsEnabled = prefs.getBool('pref_haptics') ?? true;
     glassBlur = prefs.getBool('pref_glass_blur') ?? true;
-    compactCards = prefs.getBool('pref_compact') ?? false;
+    showNewsOnHome = prefs.getBool('pref_show_news') ?? true;
+    navOnTop = prefs.getBool('pref_nav_top') ?? false;
+    fontScale = prefs.getDouble('pref_font_scale') ?? 1.0;
+    fontFamily = prefs.getString('pref_font_family') ?? 'Default';
     targetAvg = prefs.getDouble('pref_target_avg') ?? 4.50;
     regionCode = prefs.getString('pref_region_code') ?? '73';
     regionName = prefs.getString('pref_region_name') ?? 'Ульяновская область';
@@ -72,10 +78,20 @@ class ThemeController extends ChangeNotifier {
     if (key == 'pref_shake_snow') shakeSnow = v;
     if (key == 'pref_haptics') hapticsEnabled = v;
     if (key == 'pref_glass_blur') glassBlur = v;
-    if (key == 'pref_compact') compactCards = v;
+    if (key == 'pref_show_news') showNewsOnHome = v;
+    if (key == 'pref_nav_top') navOnTop = v;
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(key, v);
+  }
+
+  Future<void> setFont(String fam, double scale) async {
+    fontFamily = fam;
+    fontScale = scale;
+    notifyListeners();
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('pref_font_family', fam);
+    await prefs.setDouble('pref_font_scale', scale);
   }
 
   Future<void> setTargetAvg(double v) async {
@@ -106,19 +122,25 @@ class YouSchoolApp extends StatelessWidget {
     return ListenableBuilder(
       listenable: themeCtrl,
       builder: (context, _) {
+        final fam = themeCtrl.fontFamily == 'Default' ? null : themeCtrl.fontFamily;
         return MaterialApp(
           title: 'YouSchool',
           debugShowCheckedModeBanner: false,
           themeMode: themeCtrl.mode,
           theme: ThemeData(
             useMaterial3: true,
+            fontFamily: fam,
             colorScheme: ColorScheme.fromSeed(seedColor: themeCtrl.seed, brightness: Brightness.light),
           ),
           darkTheme: ThemeData(
             useMaterial3: true,
+            fontFamily: fam,
             colorScheme: ColorScheme.fromSeed(seedColor: themeCtrl.seed, brightness: Brightness.dark),
           ),
-          builder: (context, child) => _WaveOverlay(child: child!),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(themeCtrl.fontScale)),
+            child: _WaveOverlay(child: child!),
+          ),
           home: hasSession ? const PinScreen(isSetup: false) : const LoginScreen(),
         );
       },

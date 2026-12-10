@@ -337,6 +337,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ),
         ),
         const SizedBox(height: 18),
+        if (themeCtrl.showNewsOnHome) ...[
         LauncherFlyIn(
           index: 3,
           child: Row(
@@ -407,6 +408,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ),
               ),
             ),
+        ],
       ],
     );
   }
