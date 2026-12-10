@@ -384,17 +384,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   }
 
   String _lessonTimeLabel(LessonItem l) {
-    const bells = {
-      1: '08:00 — 08:40',
-      2: '08:50 — 09:30',
-      3: '09:45 — 10:25',
-      4: '10:40 — 11:20',
-      5: '11:35 — 12:15',
-      6: '12:25 — 13:05',
-      7: '13:15 — 13:55',
-      8: '14:05 — 14:45',
-    };
-    return bells[l.number] ?? '${l.number}-й урок';
+    return '${l.startTime} — ${l.endTime}';
   }
 
   Future<void> _silentAutoSync() async {
