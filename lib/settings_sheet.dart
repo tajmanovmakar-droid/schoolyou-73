@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -34,71 +35,58 @@ class SettingsSheet extends StatefulWidget {
   State<SettingsSheet> createState() => _SettingsSheetState();
 }
 
-class _SettingsSheetState extends State<SettingsSheet> {
+class _SettingsSheetState extends State<SettingsSheet> with SingleTickerProviderStateMixin {
   late bool _god;
-  String _channelUrl = 'https://t.me';
+  late final AnimationController _spinCtrl;
 
   @override
   void initState() {
     super.initState();
     _god = widget.godMode;
-    SharedPreferences.getInstance().then((p) {
-      if (mounted) setState(() => _channelUrl = p.getString('pref_channel_url') ?? 'https://t.me');
-    });
+    _spinCtrl = AnimationController(vsync: this, duration: const Duration(seconds: 16))..repeat();
+  }
+
+  @override
+  void dispose() {
+    _spinCtrl.dispose();
+    super.dispose();
   }
 
   Future<void> _openExternal(String url) async {
     await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
   }
 
-  void _editChannelLink() {
-    final ctrl = TextEditingController(text: _channelUrl);
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        title: const Text('Ссылка на Telegram-канал'),
-        content: TextField(controller: ctrl, decoration: const InputDecoration(hintText: 'https://t.me')),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Отмена')),
-          FilledButton(
-            onPressed: () async {
-              var u = ctrl.text.trim();
-              if (u.isNotEmpty && !u.startsWith('http')) u = 'https://$u';
-              final p = await SharedPreferences.getInstance();
-              await p.setString('pref_channel_url', u);
-              if (mounted) setState(() => _channelUrl = u);
-              if (ctx.mounted) Navigator.pop(ctx);
-            },
-            child: const Text('Сохранить'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _quickPill(ColorScheme cs, {required IconData icon, required String label, required bool active, required String info, required VoidCallback onTap}) {
-    final bg = active ? const Color(0xFF1D1F24) : cs.surfaceContainerHighest.withOpacity(0.65);
-    final fg = active ? Colors.white : cs.onSurface;
+  Widget _modeCapsule(ColorScheme cs, {required IconData icon, required String title, required String sub, required bool active, required VoidCallback onTap}) {
+    final bg = active ? cs.primaryContainer : cs.surfaceContainerLow;
+    final fg = active ? cs.onPrimaryContainer : cs.onSurface;
     return Expanded(
-      child: GestureDetector(
-        onTap: () {
-          if (themeCtrl.hapticsEnabled) HapticFeedback.selectionClick();
-          onTap();
-        },
+      child: BouncyPress(
+        onTap: onTap,
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 240),
-          height: 52,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(18)),
+          duration: const Duration(milliseconds: 280),
+          curve: Curves.easeOutBack,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          decoration: BoxDecoration(
+            color: bg,
+            borderRadius: BorderRadius.circular(22),
+            border: Border.all(color: active ? cs.primary.withOpacity(0.5) : cs.outlineVariant.withOpacity(0.25)),
+          ),
           child: Row(
             children: [
-              Icon(icon, size: 19, color: fg),
-              const SizedBox(width: 8),
-              Expanded(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: fg))),
-              GestureDetector(
-                onTap: () => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(info), duration: const Duration(seconds: 2))),
-                child: Icon(Icons.info_rounded, size: 18, color: fg.withOpacity(0.55)),
+              CircleAvatar(
+                radius: 16,
+                backgroundColor: active ? cs.primary : cs.surfaceContainerHighest,
+                child: Icon(icon, size: 17, color: active ? cs.onPrimary : cs.onSurfaceVariant),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: fg)),
+                    Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 10.5, color: fg.withOpacity(0.75))),
+                  ],
+                ),
               ),
             ],
           ),
@@ -107,20 +95,30 @@ class _SettingsSheetState extends State<SettingsSheet> {
     );
   }
 
-  Widget _gridTile(ColorScheme cs, {required String title, required IconData icon, required Color accent, required VoidCallback onTap}) {
+  Widget _actionCard(ColorScheme cs, {required String title, required String subtitle, required IconData icon, required Color tint, required VoidCallback onTap}) {
     return Expanded(
       child: BouncyPress(
         onTap: onTap,
         child: Container(
-          height: 102,
           padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(color: cs.surfaceContainerHighest.withOpacity(0.55), borderRadius: BorderRadius.circular(22)),
+          decoration: BoxDecoration(
+            color: cs.surfaceContainerLow,
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: cs.outlineVariant.withOpacity(0.25)),
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Align(alignment: Alignment.topRight, child: Icon(icon, size: 28, color: accent)),
-              Text(title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(color: tint.withOpacity(0.16), borderRadius: BorderRadius.circular(14)),
+                child: Icon(icon, color: tint, size: 22),
+              ),
+              const SizedBox(height: 12),
+              Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+              const SizedBox(height: 2),
+              Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant)),
             ],
           ),
         ),
@@ -132,7 +130,7 @@ class _SettingsSheetState extends State<SettingsSheet> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final isDark = themeCtrl.mode == ThemeMode.dark;
-    final dots = [const Color(0xFF1D1F24), const Color(0xFF3B5BA9), const Color(0xFF2D6A4F), const Color(0xFFAD1457)];
+    final dots = [const Color(0xFF3B5BA9), const Color(0xFF2D6A4F), const Color(0xFF8C5000), const Color(0xFFAD1457)];
 
     final graded = widget.grades.where((g) => g.items.isNotEmpty).toList();
     final totalAvg = _god ? '5.00' : (graded.isEmpty ? '—' : (graded.map((g) => g.average).reduce((a, b) => a + b) / graded.length).toStringAsFixed(2));
@@ -140,94 +138,105 @@ class _SettingsSheetState extends State<SettingsSheet> {
         ? widget.grades.fold<int>(0, (s, g) => s + (g.items.isEmpty ? 2 : g.items.length))
         : widget.grades.fold<int>(0, (s, g) => s + g.items.where((m) => m.value == 5).length);
 
+    final tgUrl = ['https:', '', 't.me', 'YouSchoolMD3'].join('/');
     final repoUrl = ['https:', '', 'github.com', 'tajmanovmakar-droid', 'schoolyou-73'].join('/');
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 30),
+      padding: const EdgeInsets.fromLTRB(18, 2, 18, 32),
       child: Column(
         children: [
           Container(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 18),
-            decoration: BoxDecoration(color: const Color(0xFF1A1C1E), borderRadius: BorderRadius.circular(30)),
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [cs.primaryContainer, cs.secondaryContainer],
+              ),
+              borderRadius: BorderRadius.circular(30),
+            ),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
                   children: [
                     CircleAvatar(
-                      radius: 18,
-                      backgroundColor: Colors.white12,
-                      child: IconButton(padding: EdgeInsets.zero, icon: const Icon(Icons.arrow_back_rounded, color: Colors.white, size: 19), onPressed: () => Navigator.pop(context)),
+                      radius: 22,
+                      backgroundColor: cs.primary,
+                      child: Text(widget.studentName.isNotEmpty ? widget.studentName[0] : 'У',
+                          style: TextStyle(fontWeight: FontWeight.w900, fontSize: 18, color: cs.onPrimary)),
                     ),
-                    const SizedBox(width: 10),
-                    CircleAvatar(
-                      radius: 17,
-                      backgroundColor: cs.primaryContainer,
-                      child: Text(widget.studentName.isNotEmpty ? widget.studentName[0] : 'У', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 14, color: cs.onPrimaryContainer)),
-                    ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: 12),
                     Expanded(
-                      child: Text(widget.studentName, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 15)),
-                    ),
-                    CircleAvatar(
-                      radius: 18,
-                      backgroundColor: Colors.white12,
-                      child: IconButton(
-                        padding: EdgeInsets.zero,
-                        icon: Icon(isDark ? Icons.dark_mode_rounded : Icons.light_mode_rounded, color: Colors.white, size: 18),
-                        onPressed: () {
-                          themeCtrl.toggleTheme(Offset(MediaQuery.of(context).size.width / 2, 120));
-                          setState(() {});
-                        },
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(widget.studentName, maxLines: 1, overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: cs.onPrimaryContainer)),
+                          Text('Балл: $totalAvg • Пятёрок: $fivesCount • Регион ${themeCtrl.regionCode}',
+                              style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: cs.onPrimaryContainer.withOpacity(0.8))),
+                        ],
                       ),
+                    ),
+                    IconButton.filledTonal(
+                      onPressed: () {
+                        themeCtrl.toggleTheme(Offset(MediaQuery.of(context).size.width / 2, 120));
+                        setState(() {});
+                      },
+                      icon: Icon(isDark ? Icons.light_mode_rounded : Icons.dark_mode_rounded, size: 20),
                     ),
                   ],
                 ),
-                const SizedBox(height: 18),
-                const Row(
+                const SizedBox(height: 16),
+                Row(
                   children: [
-                    Icon(Icons.menu_book_rounded, color: Colors.white, size: 34),
-                    SizedBox(width: 10),
-                    Text('YouSchool', style: TextStyle(color: Colors.white, fontSize: 32, fontWeight: FontWeight.w900, letterSpacing: -0.8)),
+                    AnimatedBuilder(
+                      animation: _spinCtrl,
+                      builder: (_, child) => Transform.rotate(angle: _spinCtrl.value * 2 * pi, child: child),
+                      child: Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(color: cs.primary, borderRadius: BorderRadius.circular(16)),
+                        child: Icon(Icons.menu_book_rounded, color: cs.onPrimary, size: 24),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('YouSchool', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900, height: 1.0, color: cs.onPrimaryContainer)),
+                        Text('Material Design 3 Expressive', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: cs.onPrimaryContainer.withOpacity(0.75))),
+                      ],
+                    ),
                   ],
                 ),
                 const SizedBox(height: 16),
                 Row(
                   children: [
                     Expanded(
-                      child: GestureDetector(
-                        onLongPress: _editChannelLink,
-                        onTap: () => _openExternal(_channelUrl),
-                        child: Container(
-                          height: 62,
-                          decoration: BoxDecoration(color: const Color(0xFF1982D8), borderRadius: BorderRadius.circular(18)),
-                          child: const Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(Icons.send_rounded, color: Colors.white, size: 22),
-                              SizedBox(height: 3),
-                              Text('Канал', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13)),
-                            ],
-                          ),
+                      child: FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(0, 48),
+                          backgroundColor: const Color(0xFF1982D8),
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
                         ),
+                        onPressed: () => _openExternal(tgUrl),
+                        icon: const Icon(Icons.send_rounded, size: 18),
+                        label: const Text('Канал @YouSchoolMD3', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5)),
                       ),
                     ),
-                    const SizedBox(width: 10),
+                    const SizedBox(width: 8),
                     Expanded(
-                      child: GestureDetector(
-                        onTap: () => _openExternal(repoUrl),
-                        child: Container(
-                          height: 62,
-                          decoration: BoxDecoration(color: const Color(0xFFEF6C00), borderRadius: BorderRadius.circular(18)),
-                          child: const Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(Icons.account_tree_rounded, color: Colors.white, size: 22),
-                              SizedBox(height: 3),
-                              Text('Исходники', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13)),
-                            ],
-                          ),
+                      child: FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(0, 48),
+                          backgroundColor: const Color(0xFFEF6C00),
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
                         ),
+                        onPressed: () => _openExternal(repoUrl),
+                        icon: const Icon(Icons.code_rounded, size: 18),
+                        label: const Text('Исходники', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
                       ),
                     ),
                   ],
@@ -238,12 +247,12 @@ class _SettingsSheetState extends State<SettingsSheet> {
           const SizedBox(height: 12),
           Row(
             children: [
-              _quickPill(
+              _modeCapsule(
                 cs,
                 icon: Icons.auto_awesome_rounded,
-                label: 'Режим 5.00',
+                title: 'Режим 5.00',
+                sub: _god ? 'Включён' : 'Выкл',
                 active: _god,
-                info: 'Режим отличника: превращает все оценки в пятёрки',
                 onTap: () async {
                   final next = !_god;
                   setState(() => _god = next);
@@ -253,12 +262,12 @@ class _SettingsSheetState extends State<SettingsSheet> {
                 },
               ),
               const SizedBox(width: 8),
-              _quickPill(
+              _modeCapsule(
                 cs,
                 icon: Icons.ac_unit_rounded,
-                label: 'Снег ❄️',
+                title: 'Снег ❄️',
+                sub: themeCtrl.shakeSnow ? 'По тряске' : 'Выкл',
                 active: themeCtrl.shakeSnow,
-                info: 'Потряси телефон — по экрану пойдёт снег',
                 onTap: () async {
                   await themeCtrl.setBoolPref('pref_shake_snow', !themeCtrl.shakeSnow);
                   setState(() {});
@@ -269,26 +278,26 @@ class _SettingsSheetState extends State<SettingsSheet> {
           const SizedBox(height: 8),
           Row(
             children: [
-              _quickPill(
+              _modeCapsule(
                 cs,
-                icon: Icons.blur_on_rounded,
-                label: 'Обои Pixel',
-                active: themeCtrl.liveWallpaper,
-                info: 'Анимированные размытые фигуры Material You на фоне',
+                icon: Icons.visibility_off_rounded,
+                title: 'Анти-палево',
+                sub: themeCtrl.stealthBlur ? 'Скрывает 2 и 3' : 'Выкл',
+                active: themeCtrl.stealthBlur,
                 onTap: () async {
-                  await themeCtrl.setBoolPref('pref_live_wallpaper', !themeCtrl.liveWallpaper);
+                  await themeCtrl.setBoolPref('pref_stealth_blur', !themeCtrl.stealthBlur);
                   setState(() {});
                 },
               ),
               const SizedBox(width: 8),
-              _quickPill(
+              _modeCapsule(
                 cs,
-                icon: Icons.lens_blur_rounded,
-                label: 'Блюр фона',
-                active: themeCtrl.glassBlur,
-                info: 'Размытие заднего плана при открытии карточек',
+                icon: Icons.battery_saver_rounded,
+                title: 'Эко-режим',
+                sub: themeCtrl.batterySaver ? 'Без лишних FX' : 'Выкл',
+                active: themeCtrl.batterySaver,
                 onTap: () async {
-                  await themeCtrl.setBoolPref('pref_glass_blur', !themeCtrl.glassBlur);
+                  await themeCtrl.setBoolPref('pref_battery_saver', !themeCtrl.batterySaver);
                   setState(() {});
                 },
               ),
@@ -302,55 +311,44 @@ class _SettingsSheetState extends State<SettingsSheet> {
             ),
             child: Container(
               padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(color: cs.surfaceContainerHighest.withOpacity(0.55), borderRadius: BorderRadius.circular(24)),
-              child: Column(
+              decoration: BoxDecoration(
+                color: cs.surfaceContainerLow,
+                borderRadius: BorderRadius.circular(26),
+                border: Border.all(color: cs.outlineVariant.withOpacity(0.28)),
+              ),
+              child: Row(
                 children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text('Оформление MD3', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+                        Text('Свои цвета, шрифт, масштаб и расположение', style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant)),
+                      ],
+                    ),
+                  ),
                   Row(
-                    children: [
-                      const Expanded(child: Text('Оформление', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800))),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          const Text('Aa', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900)),
-                          const SizedBox(height: 4),
-                          Row(
-                            children: dots.map((c) {
-                              return GestureDetector(
-                                onTapDown: (d) {
-                                  themeCtrl.setSeed(c, d.globalPosition);
-                                  setState(() {});
-                                },
-                                child: Container(
-                                  width: 15,
-                                  height: 15,
-                                  margin: const EdgeInsets.only(left: 5),
-                                  decoration: BoxDecoration(
-                                    color: c,
-                                    shape: BoxShape.circle,
-                                    border: themeCtrl.seed.value == c.value ? Border.all(color: cs.onSurface, width: 2) : null,
-                                  ),
-                                ),
-                              );
-                            }).toList(),
+                    children: dots.map((c) {
+                      return GestureDetector(
+                        onTapDown: (d) {
+                          themeCtrl.setSeed(c, d.globalPosition);
+                          setState(() {});
+                        },
+                        child: Container(
+                          width: 18,
+                          height: 18,
+                          margin: const EdgeInsets.only(left: 5),
+                          decoration: BoxDecoration(
+                            color: c,
+                            shape: BoxShape.circle,
+                            border: themeCtrl.seed.value == c.value ? Border.all(color: cs.onSurface, width: 2) : null,
                           ),
-                        ],
-                      ),
-                      const SizedBox(width: 12),
-                      CircleAvatar(
-                        radius: 22,
-                        backgroundColor: cs.surfaceContainerHigh,
-                        child: const Icon(Icons.settings_rounded, size: 20),
-                      ),
-                    ],
+                        ),
+                      );
+                    }).toList(),
                   ),
-                  const SizedBox(height: 14),
-                  Container(
-                    width: double.infinity,
-                    height: 42,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(color: const Color(0xFF1D1F24), borderRadius: BorderRadius.circular(14)),
-                    child: const Text('MD3', style: TextStyle(fontWeight: FontWeight.w800, color: Colors.white, letterSpacing: 0.5)),
-                  ),
+                  const SizedBox(width: 10),
+                  Icon(Icons.tune_rounded, color: cs.primary),
                 ],
               ),
             ),
@@ -358,19 +356,21 @@ class _SettingsSheetState extends State<SettingsSheet> {
           const SizedBox(height: 12),
           Row(
             children: [
-              _gridTile(
+              _actionCard(
                 cs,
                 title: 'Регион (${themeCtrl.regionCode})',
+                subtitle: themeCtrl.regionName,
                 icon: Icons.public_rounded,
-                accent: cs.primary,
+                tint: cs.primary,
                 onTap: () => showRegionPickerSheet(context, () => setState(() {})),
               ),
               const SizedBox(width: 10),
-              _gridTile(
+              _actionCard(
                 cs,
                 title: 'Успехи 📜',
+                subtitle: 'Рулетка грамот',
                 icon: Icons.history_edu_rounded,
-                accent: const Color(0xFFEF6C00),
+                tint: const Color(0xFFEF6C00),
                 onTap: () => showPixelSheet(
                   context: context,
                   builder: (_) => HistoricalReportRoulette(totalAvg: totalAvg, fivesCount: fivesCount, doneHw: widget.doneHwCount),
@@ -381,22 +381,24 @@ class _SettingsSheetState extends State<SettingsSheet> {
           const SizedBox(height: 10),
           Row(
             children: [
-              _gridTile(
+              _actionCard(
                 cs,
                 title: 'Защита входа',
+                subtitle: 'Изменить PIN-код',
                 icon: Icons.lock_rounded,
-                accent: cs.onSurface,
+                tint: cs.tertiary,
                 onTap: () {
                   Navigator.pop(context);
                   Navigator.push(context, MaterialPageRoute(builder: (_) => const PinScreen(isSetup: true)));
                 },
               ),
               const SizedBox(width: 10),
-              _gridTile(
+              _actionCard(
                 cs,
                 title: 'Звонки',
-                icon: Icons.notifications_rounded,
-                accent: cs.onSurface,
+                subtitle: 'Время уроков',
+                icon: Icons.notifications_active_rounded,
+                tint: cs.secondary,
                 onTap: () {
                   Navigator.pop(context);
                   widget.onOpenBells();
@@ -404,12 +406,13 @@ class _SettingsSheetState extends State<SettingsSheet> {
               ),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 12),
           FilledButton.tonalIcon(
             style: FilledButton.styleFrom(
               minimumSize: const Size(double.infinity, 48),
               backgroundColor: cs.errorContainer,
               foregroundColor: cs.onErrorContainer,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
             ),
             onPressed: () async {
               final prefs = await SharedPreferences.getInstance();

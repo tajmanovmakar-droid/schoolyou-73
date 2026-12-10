@@ -15,6 +15,8 @@ class ThemeController extends ChangeNotifier {
   bool shakeSnow = true;
   bool hapticsEnabled = true;
   bool glassBlur = true;
+  bool stealthBlur = false;
+  bool batterySaver = false;
   bool showNewsOnHome = true;
   bool navOnTop = false;
   double fontScale = 1.0;
@@ -33,6 +35,8 @@ class ThemeController extends ChangeNotifier {
     shakeSnow = prefs.getBool('pref_shake_snow') ?? true;
     hapticsEnabled = prefs.getBool('pref_haptics') ?? true;
     glassBlur = prefs.getBool('pref_glass_blur') ?? true;
+    stealthBlur = prefs.getBool('pref_stealth_blur') ?? false;
+    batterySaver = prefs.getBool('pref_battery_saver') ?? false;
     showNewsOnHome = prefs.getBool('pref_show_news') ?? true;
     navOnTop = prefs.getBool('pref_nav_top') ?? false;
     fontScale = prefs.getDouble('pref_font_scale') ?? 1.0;
@@ -78,6 +82,14 @@ class ThemeController extends ChangeNotifier {
     if (key == 'pref_shake_snow') shakeSnow = v;
     if (key == 'pref_haptics') hapticsEnabled = v;
     if (key == 'pref_glass_blur') glassBlur = v;
+    if (key == 'pref_stealth_blur') stealthBlur = v;
+    if (key == 'pref_battery_saver') {
+      batterySaver = v;
+      if (v) {
+        liveWallpaper = false;
+        glassBlur = false;
+      }
+    }
     if (key == 'pref_show_news') showNewsOnHome = v;
     if (key == 'pref_nav_top') navOnTop = v;
     notifyListeners();
