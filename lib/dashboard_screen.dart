@@ -218,7 +218,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       onTap: _cycleClockStyle,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 420),
-        curve: Curves.easeOutBack,
+        curve: Curves.easeOutCubic,
         width: double.infinity,
         padding: const EdgeInsets.symmetric(vertical: 22, horizontal: 20),
         decoration: BoxDecoration(

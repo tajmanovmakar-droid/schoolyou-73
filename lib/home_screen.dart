@@ -1,3 +1,5 @@
+import 'sgo_sync.dart';
+import 'auth_screens.dart';
 import 'expressive_nav.dart';
 import 'dashboard_screen.dart';
 import 'pixel_fx.dart';
@@ -40,6 +42,8 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   int _confettiTick = 0;
   int _demoMorphSeconds = 0;
   String _studentName = 'Ученик';
+  String _lastSync = '';
+  bool _syncing = false;
   List<DaySchedule> _days = [];
   List<SubjectGrades> _subjectGrades = [];
   Set<String> _doneHw = {};
@@ -352,7 +356,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                   },
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 320),
-                    curve: Curves.easeOutBack,
+                    curve: Curves.easeOutCubic,
                     padding: const EdgeInsets.symmetric(vertical: 12),
                     decoration: BoxDecoration(
                       color: _tab == i ? cs.secondaryContainer : Colors.transparent,
@@ -377,6 +381,34 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         ),
       ),
     );
+  }
+
+  String _lessonTimeLabel(LessonItem l) {
+    const bells = {
+      1: '08:00 — 08:40',
+      2: '08:50 — 09:30',
+      3: '09:45 — 10:25',
+      4: '10:40 — 11:20',
+      5: '11:35 — 12:15',
+      6: '12:25 — 13:05',
+      7: '13:15 — 13:55',
+      8: '14:05 — 14:45',
+    };
+    return bells[l.number] ?? '${l.number}-й урок';
+  }
+
+  Future<void> _silentAutoSync() async {
+    if (_syncing || !mounted) return;
+    setState(() => _syncing = true);
+    final prefs = await SharedPreferences.getInstance();
+    if (mounted) setState(() => _lastSync = prefs.getString('last_sync_time') ?? '');
+    final ok = await SgoBackgroundSync.refreshDiary(context, studentName: _studentName);
+    if (ok && mounted) {
+      await _loadAll();
+      final p2 = await SharedPreferences.getInstance();
+      if (mounted) setState(() => _lastSync = p2.getString('last_sync_time') ?? '');
+    }
+    if (mounted) setState(() => _syncing = false);
   }
 
   @override
@@ -423,7 +455,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                       child: Transform.rotate(angle: 0.35 * (4 * t * (1 - t)), child: const Icon(Icons.dark_mode_rounded)),
                     );
                   } else {
-                    final curve = Curves.easeOutBack.transform(t.clamp(0.0, 1.0));
+                    final curve = Curves.easeOutCubic.transform(t.clamp(0.0, 1.0));
                     return Transform.rotate(angle: curve * 6.28318, child: const Icon(Icons.light_mode_rounded));
                   }
                 },
@@ -433,7 +465,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
           IconButton(
             onPressed: _openSettings,
             icon: RotationTransition(
-              turns: Tween(begin: 0.0, end: 1.0).animate(CurvedAnimation(parent: _gearCtrl, curve: Curves.easeOutBack)),
+              turns: Tween(begin: 0.0, end: 1.0).animate(CurvedAnimation(parent: _gearCtrl, curve: Curves.easeOutCubic)),
               child: const Icon(Icons.settings_rounded),
             ),
           ),
@@ -456,7 +488,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                       studentName: _studentName,
                       onOpenDiary: () {
                         setState(() => _tab = 1);
-                        _pageCtrl.animateToPage(1, duration: const Duration(milliseconds: 420), curve: Curves.easeOutBack);
+                        _pageCtrl.animateToPage(1, duration: const Duration(milliseconds: 420), curve: Curves.easeOutCubic);
                       },
                     ),
                     _buildToday(cs),
@@ -468,7 +500,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                           _selectedDayIdx = idx;
                           _tab = 1;
                         });
-                        _pageCtrl.animateToPage(1, duration: const Duration(milliseconds: 420), curve: Curves.easeOutBack);
+                        _pageCtrl.animateToPage(1, duration: const Duration(milliseconds: 420), curve: Curves.easeOutCubic);
                       },
                     ),
                   ],
@@ -482,7 +514,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         hwLeftCount: _days.isEmpty ? 0 : _days[_selectedDayIdx.clamp(0, _days.length - 1)].lessons.where((l) => !l.isWindow && !_doneHw.contains(l.uid)).length,
         onSelect: (i) {
           setState(() => _tab = i);
-          _pageCtrl.animateToPage(i, duration: const Duration(milliseconds: 440), curve: Curves.easeOutBack);
+          _pageCtrl.animateToPage(i, duration: const Duration(milliseconds: 440), curve: Curves.easeOutCubic);
         },
       ),
     );
@@ -677,7 +709,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
               key: ValueKey('${_animEpoch}_${lessons[i].uid}_$i'),
               tween: Tween(begin: 0.0, end: 1.0),
               duration: Duration(milliseconds: 320 + (i * 55).clamp(0, 350)),
-              curve: Curves.easeOutBack,
+              curve: Curves.easeOutCubic,
               builder: (_, val, child) => Transform.translate(
                 offset: Offset(0, 18 * (1 - val)),
                 child: Opacity(opacity: val.clamp(0.0, 1.0), child: child),

@@ -372,13 +372,18 @@ class _EsiaWebViewScreenState extends State<EsiaWebViewScreen> {
                 if (this.__ysUrl.includes('/webapi/student/diary?') && !window.__ysBusy) {
                   window.__ysBusy = true;
                   const firstJson = JSON.parse(this.responseText);
-                  const weeks = [
-                    ['2026-11-16', '2026-11-22'],
-                    ['2026-11-23', '2026-11-29'],
-                    ['2026-11-30', '2026-12-06'],
-                    ['2026-12-07', '2026-12-13'],
-                    ['2026-12-14', '2026-12-20']
-                  ];
+                  const weeks = [];
+                  const now = new Date();
+                  const day = now.getDay() || 7;
+                  const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - day + 1);
+                  const fmt = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+                  for (let offset = -4; offset <= 2; offset++) {
+                    const ws = new Date(monday);
+                    ws.setDate(monday.getDate() + offset * 7);
+                    const we = new Date(ws);
+                    we.setDate(ws.getDate() + 6);
+                    weeks.push([fmt(ws), fmt(we)]);
+                  }
                   const responses = await Promise.all(weeks.map(w => sendClone(this.__ysUrl, this.__ysHdrs, w[0], w[1])));
                   let allDays = (firstJson && firstJson.weekDays) ? [...firstJson.weekDays] : [];
                   for (const r of responses) if (r && r.weekDays) allDays = allDays.concat(r.weekDays);
