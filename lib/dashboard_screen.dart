@@ -309,6 +309,33 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ),
           ),
         ),
+        const SizedBox(height: 12),
+        LauncherFlyIn(
+          index: 3,
+          child: BouncyPress(
+            onTap: widget.onOpenDiary,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+              decoration: BoxDecoration(color: cs.primaryContainer, borderRadius: BorderRadius.circular(24)),
+              child: Row(
+                children: [
+                  Icon(Icons.menu_book_rounded, color: cs.onPrimaryContainer, size: 26),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Открыть расписание и ДЗ', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: cs.onPrimaryContainer)),
+                        Text('Нажми или свайпни влево', style: TextStyle(fontSize: 12, color: cs.onPrimaryContainer.withOpacity(0.8))),
+                      ],
+                    ),
+                  ),
+                  Icon(Icons.arrow_forward_rounded, color: cs.onPrimaryContainer),
+                ],
+              ),
+            ),
+          ),
+        ),
         const SizedBox(height: 18),
         LauncherFlyIn(
           index: 3,
