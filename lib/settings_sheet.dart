@@ -191,7 +191,7 @@ class _SettingsSheetState extends State<SettingsSheet> {
                 cs,
                 icon: Icons.visibility_off_rounded,
                 title: 'Анти-палево',
-                sub: themeCtrl.stealthBlur ? 'Скрывает 2 и 3' : 'Выкл',
+                sub: themeCtrl.stealthBlur ? 'Скрыть 2 и 3' : 'Выкл',
                 active: themeCtrl.stealthBlur,
                 onTap: () async {
                   await themeCtrl.setBoolPref('pref_stealth_blur', !themeCtrl.stealthBlur);
@@ -202,8 +202,8 @@ class _SettingsSheetState extends State<SettingsSheet> {
               _modePill(
                 cs,
                 icon: Icons.ac_unit_rounded,
-                title: 'Зимний снег ❄️',
-                sub: themeCtrl.shakeSnow ? 'По тряске' : 'Выкл',
+                title: 'Зимний снег',
+                sub: themeCtrl.shakeSnow ? 'Вкл' : 'Выкл',
                 active: themeCtrl.shakeSnow,
                 onTap: () async {
                   await themeCtrl.setBoolPref('pref_shake_snow', !themeCtrl.shakeSnow);
@@ -219,7 +219,7 @@ class _SettingsSheetState extends State<SettingsSheet> {
                 cs,
                 icon: Icons.blur_on_rounded,
                 title: 'Обои Pixel',
-                sub: themeCtrl.liveWallpaper ? 'Активны' : 'Выкл',
+                sub: themeCtrl.liveWallpaper ? 'Вкл' : 'Выкл',
                 active: themeCtrl.liveWallpaper,
                 onTap: () async {
                   await themeCtrl.setBoolPref('pref_live_wallpaper', !themeCtrl.liveWallpaper);
@@ -231,7 +231,7 @@ class _SettingsSheetState extends State<SettingsSheet> {
                 cs,
                 icon: Icons.battery_saver_rounded,
                 title: 'Эко-режим',
-                sub: themeCtrl.batterySaver ? 'Экономия АКБ' : 'Выкл',
+                sub: themeCtrl.batterySaver ? 'Вкл' : 'Выкл',
                 active: themeCtrl.batterySaver,
                 onTap: () async {
                   await themeCtrl.setBoolPref('pref_battery_saver', !themeCtrl.batterySaver);
@@ -250,7 +250,7 @@ class _SettingsSheetState extends State<SettingsSheet> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text('Целевой средний балл', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+                    const Text('Целевой балл', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                       decoration: BoxDecoration(color: cs.secondaryContainer, borderRadius: BorderRadius.circular(12)),
@@ -283,8 +283,8 @@ class _SettingsSheetState extends State<SettingsSheet> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text('Оформление MD3', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-                        Text('Свои цвета, шрифт, масштаб и расположение', style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant)),
+                        const Text('Оформление', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                        Text('Цвета, шрифт и интерфейс', style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
                       ],
                     ),
                   ),
@@ -315,15 +315,15 @@ class _SettingsSheetState extends State<SettingsSheet> {
             children: [
               _tile(cs, icon: Icons.public_rounded, title: 'Регион (${themeCtrl.regionCode})', subtitle: themeCtrl.regionName, onTap: () => showRegionPickerSheet(context, () => setState(() {}))),
               const SizedBox(width: 10),
-              _tile(cs, icon: Icons.notifications_active_rounded, title: 'Звонки', subtitle: 'Время уроков', onTap: () { Navigator.pop(context); widget.onOpenBells(); }),
+              _tile(cs, icon: Icons.notifications_active_rounded, title: 'Звонки', subtitle: 'Расписание', onTap: () { Navigator.pop(context); widget.onOpenBells(); }),
             ],
           ),
           const SizedBox(height: 10),
           Row(
             children: [
-              _tile(cs, icon: Icons.lock_rounded, title: 'Защита входа', subtitle: 'Изменить PIN-код', onTap: () { Navigator.pop(context); Navigator.push(context, MaterialPageRoute(builder: (_) => const PinScreen(isSetup: true))); }),
+              _tile(cs, icon: Icons.lock_rounded, title: 'Защита входа', subtitle: 'PIN-код', onTap: () { Navigator.pop(context); Navigator.push(context, MaterialPageRoute(builder: (_) => const PinScreen(isSetup: true))); }),
               const SizedBox(width: 10),
-              _tile(cs, icon: Icons.share_rounded, title: 'Сводка', subtitle: 'Скопировать баллы', onTap: () { final report = 'YouSchool • Средний балл: $totalAvg, Пятёрок: $fivesCount, Выполнено ДЗ: ${widget.doneHwCount}'; Clipboard.setData(ClipboardData(text: report)); ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Сводка успеваемости скопирована'))); }),
+              _tile(cs, icon: Icons.share_rounded, title: 'Сводка', subtitle: 'Экспорт оценок', onTap: () { final report = 'YouSchool • Средний балл: $totalAvg, Пятёрок: $fivesCount, Выполнено ДЗ: ${widget.doneHwCount}'; Clipboard.setData(ClipboardData(text: report)); ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Сводка успеваемости скопирована'))); }),
             ],
           ),
           const SizedBox(height: 12),

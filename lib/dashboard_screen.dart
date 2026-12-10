@@ -22,7 +22,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   int _clockStyle = 0;
 
   String _tempText = '—°';
-  String _weatherDesc = 'Загружаем погоду...';
+  String _weatherDesc = 'Обновление...';
   IconData _weatherIcon = Icons.cloud_queue_rounded;
 
   List<Map<String, String>> _news = [];
@@ -99,7 +99,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         final code = (cur['weather_code'] as num).toInt();
         setState(() {
           _tempText = '${t > 0 ? "+$t" : "$t"}°';
-          _weatherDesc = '${_codeToText(code)} • Ощущается как ${feels > 0 ? "+$feels" : "$feels"}°';
+          _weatherDesc = _codeToText(code);
           _weatherIcon = _codeToIcon(code);
         });
       } catch (_) {}
@@ -249,7 +249,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
               decoration: BoxDecoration(color: cs.secondaryContainer.withOpacity(0.75), borderRadius: BorderRadius.circular(99)),
-              child: Text('${_dateLine()} • Нажми на часы для смены стиля', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: cs.onSecondaryContainer)),
+              child: Text(_dateLine(), style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: cs.onSecondaryContainer)),
             ),
           ],
         ),
@@ -278,7 +278,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text('${_greeting()},', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w600, color: cs.onSurfaceVariant, height: 1.15)),
-                Text('${_firstName()} ✨', style: TextStyle(fontSize: 34, fontWeight: FontWeight.w900, letterSpacing: -0.8, color: cs.onSurface)),
+                Text(_firstName(), style: TextStyle(fontSize: 34, fontWeight: FontWeight.w900, letterSpacing: -0.8, color: cs.onSurface)),
               ],
             ),
           ),
@@ -325,8 +325,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Открыть расписание и ДЗ', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: cs.onPrimaryContainer)),
-                        Text('Нажми или свайпни влево', style: TextStyle(fontSize: 12, color: cs.onPrimaryContainer.withOpacity(0.8))),
+                        Text('Расписание и задания', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15.5, color: cs.onPrimaryContainer)),
                       ],
                     ),
                   ),
@@ -343,7 +342,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text('Школьные новости СМИ', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+              const Text('Новости образования', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
               IconButton(
                 onPressed: () {
                   setState(() => _loadingNews = true);

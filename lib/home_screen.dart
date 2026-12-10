@@ -409,13 +409,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     return Scaffold(
       extendBody: true,
       appBar: AppBar(
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text('YOUSchool', style: TextStyle(fontWeight: FontWeight.w900, fontSize: 21, letterSpacing: -0.5)),
-            Text(_greetingText(), style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant)),
-          ],
-        ),
+        title: const Text('YouSchool', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 22)),
         actions: [
           if (_tab == 0 && _selectedDayIdx != _todayDayIdx && _days.isNotEmpty)
             FilledButton.tonal(
