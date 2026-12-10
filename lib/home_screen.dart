@@ -459,7 +459,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
                         _pageCtrl.animateToPage(1, duration: const Duration(milliseconds: 420), curve: Curves.easeOutBack);
                       },
                     ),
-                    _buildDiaryList(cs),
+                    _buildToday(cs),
                     _buildSubjectsGrades(cs),
                     CalendarScreen(
                       loadedDays: _days,
