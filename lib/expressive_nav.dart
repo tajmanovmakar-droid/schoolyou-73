@@ -240,3 +240,55 @@ class ExpressiveFloatingPill extends StatelessWidget {
     );
   }
 }
+
+
+Future<T?> showPixelSheet<T>({
+  required BuildContext context,
+  required WidgetBuilder builder,
+  bool isScrollControlled = true,
+}) {
+  return showGeneralDialog<T>(
+    context: context,
+    barrierDismissible: true,
+    barrierLabel: 'Закрыть',
+    barrierColor: Colors.black.withOpacity(0.32),
+    transitionDuration: const Duration(milliseconds: 380),
+    pageBuilder: (ctx, _, __) {
+      final cs = Theme.of(ctx).colorScheme;
+      return Align(
+        alignment: Alignment.bottomCenter,
+        child: Material(
+          color: cs.surface,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(30)),
+          clipBehavior: Clip.antiAlias,
+          child: SafeArea(
+            top: false,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const SizedBox(height: 10),
+                Container(width: 38, height: 4, decoration: BoxDecoration(color: cs.outlineVariant, borderRadius: BorderRadius.circular(4))),
+                const SizedBox(height: 6),
+                Flexible(child: builder(ctx)),
+              ],
+            ),
+          ),
+        ),
+      );
+    },
+    transitionBuilder: (ctx, anim, _, child) {
+      final curved = CurvedAnimation(parent: anim, curve: Curves.easeOutBack, reverseCurve: Curves.easeInCubic);
+      final sigma = themeCtrl.glassBlur ? (14.0 * anim.value) : 0.0;
+      return BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
+        child: SlideTransition(
+          position: Tween<Offset>(begin: const Offset(0, 0.25), end: Offset.zero).animate(curved),
+          child: FadeTransition(
+            opacity: CurvedAnimation(parent: anim, curve: Curves.easeOut),
+            child: child,
+          ),
+        ),
+      );
+    },
+  );
+}

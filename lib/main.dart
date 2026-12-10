@@ -14,6 +14,7 @@ class ThemeController extends ChangeNotifier {
   bool liveWallpaper = true;
   bool shakeSnow = true;
   bool hapticsEnabled = true;
+  bool glassBlur = true;
   bool compactCards = false;
   double targetAvg = 4.50;
 
@@ -28,6 +29,7 @@ class ThemeController extends ChangeNotifier {
     liveWallpaper = prefs.getBool('pref_live_wallpaper') ?? true;
     shakeSnow = prefs.getBool('pref_shake_snow') ?? true;
     hapticsEnabled = prefs.getBool('pref_haptics') ?? true;
+    glassBlur = prefs.getBool('pref_glass_blur') ?? true;
     compactCards = prefs.getBool('pref_compact') ?? false;
     targetAvg = prefs.getDouble('pref_target_avg') ?? 4.50;
     regionCode = prefs.getString('pref_region_code') ?? '73';
@@ -69,6 +71,7 @@ class ThemeController extends ChangeNotifier {
     if (key == 'pref_live_wallpaper') liveWallpaper = v;
     if (key == 'pref_shake_snow') shakeSnow = v;
     if (key == 'pref_haptics') hapticsEnabled = v;
+    if (key == 'pref_glass_blur') glassBlur = v;
     if (key == 'pref_compact') compactCards = v;
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();

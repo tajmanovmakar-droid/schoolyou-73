@@ -337,10 +337,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 padding: const EdgeInsets.only(bottom: 10),
                 child: BouncyPress(
                   onTap: () {
-                    showModalBottomSheet(
+                    showPixelSheet(
                       context: context,
-                      showDragHandle: true,
-                      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+                      
+                      
                       builder: (_) => Padding(
                         padding: const EdgeInsets.fromLTRB(24, 6, 24, 34),
                         child: Column(

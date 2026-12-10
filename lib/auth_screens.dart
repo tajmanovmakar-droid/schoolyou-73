@@ -1,3 +1,4 @@
+import 'expressive_nav.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
@@ -13,11 +14,11 @@ import 'regions_data.dart';
 void showRegionPickerSheet(BuildContext context, VoidCallback onChanged) {
   String query = '';
   final customCtrl = TextEditingController();
-  showModalBottomSheet(
+  showPixelSheet(
     context: context,
     isScrollControlled: true,
-    showDragHandle: true,
-    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+    
+    
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setModal) {
         final cs = Theme.of(ctx).colorScheme;

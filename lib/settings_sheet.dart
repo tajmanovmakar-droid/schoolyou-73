@@ -208,6 +208,16 @@ class _SettingsSheetState extends State<SettingsSheet> {
                   },
                 ),
                 SwitchListTile(
+                  title: const Text('Размытие фона (Blur)', style: TextStyle(fontWeight: FontWeight.w600)),
+                  subtitle: const Text('Стеклянный блюр при открытии карточек и меню'),
+                  secondary: const Icon(Icons.lens_blur_rounded),
+                  value: themeCtrl.glassBlur,
+                  onChanged: (v) async {
+                    await themeCtrl.setBoolPref('pref_glass_blur', v);
+                    setState(() {});
+                  },
+                ),
+                SwitchListTile(
                   title: const Text('Тактильная вибрация (Haptics)', style: TextStyle(fontWeight: FontWeight.w600)),
                   secondary: const Icon(Icons.vibration_rounded),
                   value: themeCtrl.hapticsEnabled,

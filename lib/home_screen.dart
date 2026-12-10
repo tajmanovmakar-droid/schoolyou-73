@@ -1,3 +1,5 @@
+import 'expressive_nav.dart';
+import 'dashboard_screen.dart';
 import 'pixel_fx.dart';
 import 'snow_shake.dart';
 import 'expressive_loader.dart';
@@ -24,6 +26,7 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   int _tab = 0;
+  final PageController _pageCtrl = PageController();
   int _selectedDayIdx = 0;
   int _todayDayIdx = 0;
   int _animEpoch = 0;
@@ -160,6 +163,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     _daysScrollCtrl.dispose();
     _gearCtrl.dispose();
     _themeIconCtrl.dispose();
+    _pageCtrl.dispose();
     super.dispose();
   }
 
@@ -182,11 +186,11 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 
   void _openSearchSheet() {
     String q = '';
-    showModalBottomSheet(
+    showPixelSheet(
       context: context,
       isScrollControlled: true,
-      showDragHandle: true,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+      
+      
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setModal) {
           final cs = Theme.of(ctx).colorScheme;
@@ -257,10 +261,10 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   void _openBellsSheet() {
     HapticFeedback.lightImpact();
     final todayLessons = (_days.isNotEmpty && _todayDayIdx < _days.length) ? _days[_todayDayIdx].lessons : <LessonItem>[];
-    showModalBottomSheet(
+    showPixelSheet(
       context: context,
-      showDragHandle: true,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+      
+      
       builder: (ctx) {
         final cs = Theme.of(ctx).colorScheme;
         return Padding(
@@ -297,11 +301,11 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   void _openSettings() {
     HapticFeedback.lightImpact();
     _gearCtrl.forward(from: 0.0);
-    showModalBottomSheet(
+    showPixelSheet(
       context: context,
       isScrollControlled: true,
-      showDragHandle: true,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+      
+      
       builder: (_) => SettingsSheet(
         studentName: _studentName,
         grades: _subjectGrades,
@@ -310,8 +314,9 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         onGodModeChanged: (v) => setState(() => _godMode = v),
         onOpenBells: _openBellsSheet,
         onStartMorphDemo: () => setState(() {
-          _tab = 0;
+          _tab = 1;
           _demoMorphSeconds = 15;
+          _pageCtrl.jumpToPage(1);
         }),
       ),
     );
@@ -439,16 +444,50 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
           PixelShapesWallpaper(enabled: themeCtrl.liveWallpaper),
           _loadingDiary
               ? const Center(child: ExpressiveLoadingIndicator(size: 72, label: 'Загружаем дневник...'))
-              : PageTransitionSwitcher(
-              duration: const Duration(milliseconds: 350),
-              transitionBuilder: (child, anim, sec) => FadeThroughTransition(animation: anim, secondaryAnimation: sec, child: child),
-              child: _tab == 0 ? _buildToday(cs) : (_tab == 1 ? CalendarScreen(loadedDays: _days, onSelectDayIndex: (idx) { setState(() { _tab = 0; _selectedDayIdx = idx; _animEpoch++; }); _jumpToDay(idx); }) : _buildSubjectsGrades(cs)),
-            ),
-                CelebrationBurst(triggerTick: _confettiTick),
+              : PageView(
+                  controller: _pageCtrl,
+                  physics: const BouncingScrollPhysics(),
+                  onPageChanged: (idx) {
+                    if (themeCtrl.hapticsEnabled) HapticFeedback.selectionClick();
+                    setState(() => _tab = idx);
+                  },
+                  children: [
+                    DashboardScreen(
+                      studentName: _studentName,
+                      onOpenDiary: () {
+                        setState(() => _tab = 1);
+                        _pageCtrl.animateToPage(1, duration: const Duration(milliseconds: 420), curve: Curves.easeOutBack);
+                      },
+                    ),
+                    _buildDiaryView(cs),
+                    _buildSubjectsGrades(cs),
+                    CalendarScreen(
+                      days: _days,
+                      onSelectDate: (isoDate) {
+                        final idx = _days.indexWhere((d) => d.isoDate == isoDate);
+                        if (idx != -1) {
+                          setState(() {
+                            _selectedDayIdx = idx;
+                            _tab = 1;
+                          });
+                          _pageCtrl.animateToPage(1, duration: const Duration(milliseconds: 420), curve: Curves.easeOutBack);
+                        }
+                      },
+                    ),
+                  ],
+                ),
+          CelebrationBurst(triggerTick: _confettiTick),
           ShakeSnowOverlay(enabled: themeCtrl.shakeSnow),
         ],
       ),
-      bottomNavigationBar: _buildFloatingNav(cs),
+      bottomNavigationBar: ExpressiveFloatingPill(
+        currentIndex: _tab,
+        hwLeftCount: _days.isEmpty ? 0 : _days[_selectedDayIdx.clamp(0, _days.length - 1)].lessons.where((l) => !l.isWindow && !_doneHw.contains(l.uid)).length,
+        onSelect: (i) {
+          setState(() => _tab = i);
+          _pageCtrl.animateToPage(i, duration: const Duration(milliseconds: 440), curve: Curves.easeOutBack);
+        },
+      ),
     );
   }
 
@@ -753,10 +792,10 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
         : item.items;
     List<WeightedMark> temp = List<WeightedMark>.of(initList);
     final gradesList = List<int>.of([5, 4, 3]);
-    showModalBottomSheet(
+    showPixelSheet(
       context: context,
-      showDragHandle: true,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+      
+      
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setModal) {
           final cs = Theme.of(ctx).colorScheme;
